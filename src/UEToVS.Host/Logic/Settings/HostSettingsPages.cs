@@ -80,6 +80,7 @@ namespace UEToVS.Host.Logic.Settings
             // ---- 编辑
             new Card(Editing, "自动保存", "Auto-save", "editor.autoSave", "editor.autoSaveIdleSeconds"),
             new Card(Editing, "引擎代码", "Engine code", "editor.engineReadOnly"),
+            new Card(Editing, "编辑器标签页", "Editor tabs", "editor.tabLimitEnabled", "editor.tabLimit", "editor.tabClosePolicy"),
             new Card(Editing, "文件编码", "File encoding", "files.encoding", "files.existingEncoding", "files.encodingOnSave"),
             new Card(Editing, "版本信息", "Version control", "vcs.annotate", "vcs.inlineBlame", "vcs.inlineBlameScope", "vcs.inlineBlameEngine", "vcs.changeBars",
                      "vcs.historyMaxCommits", "vcs.issueLinks", "vcs.provider"),

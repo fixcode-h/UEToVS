@@ -504,6 +504,16 @@ namespace UEToVS.Host.Logic.Settings
         /// <summary>ini / .uproject / .uplugin 的校验波浪线（补全不受影响）。</summary>
         public bool ConfigFileValidation { get; set; } = true;
 
+        // ---- v0.11.4 编辑器标签页（rows: Logic/Settings/EditorTabSettings.cs）----
+        /// <summary>标签页超过上限时自动关掉多出来的（参照 IDEA），默认开。</summary>
+        public bool TabLimitEnabled { get; set; } = true;
+
+        /// <summary>文档标签页上限（预览标签页不算），默认 30。</summary>
+        public int TabLimit { get; set; } = UEToVS.Host.Logic.Editing.TabLimitPolicy.DefaultLimit;
+
+        /// <summary>超过上限时先关哪个。</summary>
+        public UEToVS.Host.Logic.Editing.TabClosePolicy TabClosePolicy { get; set; } = UEToVS.Host.Logic.Editing.TabClosePolicy.LeastRecentlyUsed;
+
         public HostSettings Clone() => (HostSettings)MemberwiseClone();
     }
 }

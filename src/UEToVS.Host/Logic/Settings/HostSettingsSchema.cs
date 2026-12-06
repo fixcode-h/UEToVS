@@ -420,6 +420,7 @@ namespace UEToVS.Host.Logic.Settings
             CodingAssistSettings.AddDescriptors(list, IntelliSense); // v0.9.12 写代码辅助
             UnrealFileSettings.AddDescriptors(list, Unreal); // v0.10 着色器与配置文件
             VcsSettings.AddDescriptors(list, Editing); // 版本信息（Git / Perforce）
+            EditorTabSettings.AddDescriptors(list, Editing); // v0.11.4 编辑器标签页
 
             // ---- v0.4.5 heavy features: generic template instantiation (IntelliSense page)
             const string gTi = "模板实例化", gTiEn = "Template instantiation";
@@ -624,6 +625,7 @@ namespace UEToVS.Host.Logic.Settings
                 CodingAssistSettings.ToValues(s, d); // v0.9.12 写代码辅助
                 UnrealFileSettings.ToValues(s, d); // v0.10 着色器与配置文件
                 VcsSettings.ToValues(s, d); // 版本信息
+                EditorTabSettings.ToValues(s, d); // v0.11.4 编辑器标签页
                 UEToVS.Host.Logic.Horde.HordeSettingsSchema.ToValues(s, d); // v0.5.4 联合编译
                 return d;
             }
@@ -739,6 +741,7 @@ namespace UEToVS.Host.Logic.Settings
                             if (CodingAssistSettings.TrySet(s, d.Key, v)) break; // v0.9.12 写代码辅助
                             if (UnrealFileSettings.TrySet(s, d.Key, v)) break; // v0.10 着色器与配置文件
                             if (VcsSettings.TrySet(s, d.Key, v)) break; // 版本信息
+                            if (EditorTabSettings.TrySet(s, d.Key, v)) break; // v0.11.4 编辑器标签页
                             if (UEToVS.Host.Logic.Horde.HordeSettingsSchema.TrySet(s, d.Key, v)) break; // v0.5.4 联合编译
                             if (d.Key.StartsWith("toolbar.button.", StringComparison.Ordinal))
                             {
