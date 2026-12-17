@@ -159,6 +159,18 @@ namespace UEToVS.Contracts
         /// examined while there are not enough strong (camel hump or better) results.
         /// </summary>
         public bool Tolerant { get; set; }
+
+        /// <summary>
+        /// Type names (or their beginnings) from a pasted parameter list ("Foo(EBar"). They only rank: overloads whose
+        /// parameter list contains them come first and overloads are listed one by one instead of collapsed into one hit.
+        /// </summary>
+        public string[] ParameterHints { get; set; }
+
+        /// <summary>The query looked like a call ("Foo("): functions and macros rank above fields of the same name.</summary>
+        public bool PreferCallable { get; set; }
+
+        /// <summary>Whole-name matches only (a quoted query).</summary>
+        public bool Exact { get; set; }
     }
 
     public sealed class SearchResponse

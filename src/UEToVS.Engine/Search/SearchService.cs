@@ -21,7 +21,8 @@ namespace UEToVS.Engine.Search
             var resp = new SearchResponse { IndexReady = _index.Phase == IndexPhase.Ready };
             if (req == null) return resp;
             int max = req.MaxResultsPerCategory > 0 ? req.MaxResultsPerCategory : 100;
-            var matcher = new FuzzyMatcher(req.Pattern);
+            // Tolerant (typos) is only asked for after a query found nothing, so the slower file / asset scan is rare.
+            var matcher = new FuzzyMatcher(req.Pattern, req.Tolerant);
             if (matcher.IsEmpty)
             {
                 resp.ElapsedMs = sw.Elapsed.TotalMilliseconds;
@@ -39,6 +40,10 @@ namespace UEToVS.Engine.Search
                     IncludeNonProject = req.IncludeNonProject,
                     RequireUe = req.RequireUe,
                     MaxResults = max,
+                    Tolerant = req.Tolerant,
+                    ParameterHints = req.ParameterHints,
+                    PreferCallable = req.PreferCallable,
+                    Exact = req.Exact,
                 }, ct);
                 foreach (var m in r.Matches)
                     resp.Hits.Add(new SearchHit { Category = m.Category, Score = m.Score, Highlights = m.Highlights, Symbol = m.Symbol });
@@ -59,6 +64,7 @@ namespace UEToVS.Engine.Search
                     var f = files[i].File;
                     var m = matcher.Match(f.Name);
                     if (!m.IsMatch) continue;
+                    if (req.Exact && !IsExactFile(m, f.Name, req.Pattern)) continue;
                     bool project = InMemorySymbolIndex.IsProject(f.Origin);
                     if (!project && !req.IncludeNonProject)
                     {
@@ -87,6 +93,7 @@ namespace UEToVS.Engine.Search
                     var a = assets[i];
                     var m = matcher.MatchUnreal(a.Name);
                     if (!m.IsMatch) continue;
+                    if (req.Exact && m.Kind != MatchKind.Exact) continue;
                     bool project = InMemorySymbolIndex.IsProject(a.Origin);
                     if (!project && !req.IncludeNonProject)
                     {
@@ -109,6 +116,14 @@ namespace UEToVS.Engine.Search
 
             resp.ElapsedMs = sw.Elapsed.TotalMilliseconds;
             return resp;
+        }
+
+        /// <summary>A quoted file query: the whole file name, or the name without its extension.</summary>
+        private static bool IsExactFile(MatchResult m, string fileName, string pattern)
+        {
+            if (m.Kind == MatchKind.Exact) return true;
+            string p = (pattern ?? string.Empty).Trim();
+            return fileName.Length > p.Length && fileName[p.Length] == '.' && fileName.StartsWith(p, StringComparison.OrdinalIgnoreCase);
         }
 
         private static Dictionary<string, int> RecentRanks(string[] recent)

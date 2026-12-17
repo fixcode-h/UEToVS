@@ -255,5 +255,95 @@ namespace UEToVS.Engine.Index.Tests
                 Assert.Contains("UMeshComponent", T.Names(idx.Search(stripped), ResultCategory.Type));
             }
         }
+        private static SymbolIndex BuildOverloads(TempDir dir, bool asDelta)
+        {
+            var idx = T.Open(dir.Path);
+            var project = new[]
+            {
+                T.F("/proj/Source/Panel.h", ItemOrigin.Project,
+                    T.D("AddMissingCategory", SymbolKind.Method, "FPanel", line: 10, sig: "void AddMissingCategory(FName Category, bool bSort = true)"),
+                    T.D("AddMissingCategory", SymbolKind.Method, "FPanel", line: 11, sig: "void AddMissingCategory(ESPLEInstanceFilter Filter)"),
+                    T.D("AddMissingCategory", SymbolKind.Field, "FOther", line: 12),
+                    T.D("AddMissingCategoryName", SymbolKind.Method, "FPanel", line: 13, sig: "void AddMissingCategoryName()")),
+                T.F("/proj/Source/Panel.cpp", ItemOrigin.Project,
+                    T.D("AddMissingCategory", SymbolKind.Method, "FPanel", line: 40, def: true, sig: "void FPanel::AddMissingCategory(FName Category, bool bSort)"),
+                    T.D("AddMissingCategory", SymbolKind.Method, "FPanel", line: 50, def: true, sig: "void FPanel::AddMissingCategory(ESPLEInstanceFilter Filter)")),
+            };
+            if (asDelta)
+            {
+                idx.ReplaceBase(SegmentKind.Project, Array.Empty<FileSymbols>());
+                foreach (var f in project) idx.Update(f);
+            }
+            else idx.ReplaceBase(SegmentKind.Project, project);
+            return idx;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ParameterHintsRankOverloadsAndKeepThemApart(bool asDelta)
+        {
+            using var dir = new TempDir();
+            using var idx = BuildOverloads(dir, asDelta);
+
+            // no hints: the two overloads (and their definitions) are one entry per container
+            var plain = idx.Search(T.Req("AddMissingCategory")).Hits.Where(h => h.Symbol.Name == "AddMissingCategory").ToList();
+            Assert.Single(plain, h => h.Symbol.Container == "FPanel");
+
+            var req = T.Req("AddMissingCategory");
+            req.ParameterHints = new[] { "ESPLEInstanceFilte" };
+            req.PreferCallable = true;
+            var hits = idx.Search(req).Hits;
+            Assert.Contains("ESPLEInstanceFilter", hits[0].Symbol.Signature);
+            // both overloads listed, declaration and definition of each collapsed
+            Assert.Equal(2, hits.Count(h => h.Symbol.Name == "AddMissingCategory" && h.Symbol.Container == "FPanel"));
+            // the hint never filters: the field and the longer name are still there
+            Assert.Contains(hits, h => h.Symbol.Kind == SymbolKind.Field);
+            Assert.Contains(hits, h => h.Symbol.Name == "AddMissingCategoryName");
+        }
+
+        [Fact]
+        public void WrongParameterHintsStillFindTheName()
+        {
+            using var dir = new TempDir();
+            using var idx = BuildOverloads(dir, false);
+            var req = T.Req("AddMissingCategory");
+            req.ParameterHints = new[] { "NoSuchType" };
+            Assert.Contains(idx.Search(req).Hits, h => h.Symbol.Name == "AddMissingCategory");
+        }
+
+        [Fact]
+        public void CallLikeQueryPutsFunctionsAboveFields()
+        {
+            using var dir = new TempDir();
+            using var idx = BuildOverloads(dir, false);
+            var req = T.Req("AddMissingCategory");
+            req.PreferCallable = true;
+            Assert.Equal(SymbolKind.Method, idx.Search(req).Hits[0].Symbol.Kind);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ExactOnlyReturnsWholeNames(bool asDelta)
+        {
+            using var dir = new TempDir();
+            using var idx = BuildOverloads(dir, asDelta);
+            var req = T.Req("AddMissingCategory");
+            req.Exact = true;
+            var names = T.Names(idx.Search(req));
+            Assert.NotEmpty(names);
+            Assert.All(names, n => Assert.Equal("AddMissingCategory", n));
+        }
+
+        [Fact]
+        public void ParameterKeyIgnoresDefaultsAndSpaces()
+        {
+            Assert.Equal(Query.SearchExecutor.ParameterKey("void Bar(int32 X, bool bY = false) const"),
+                         Query.SearchExecutor.ParameterKey("void AFoo::Bar(int32 X,bool bY) const"));
+            Assert.NotEqual(Query.SearchExecutor.ParameterKey("void Bar(int32 X)"), Query.SearchExecutor.ParameterKey("void Bar(float X)"));
+            Assert.Equal(500, Query.SearchExecutor.HintBonus("ESPLEInstanceFilter Filter", new[] { "espleinstancefilte" }));
+            Assert.Equal(0, Query.SearchExecutor.HintBonus("const FMyFilter& F", new[] { "filter" }));
+        }
     }
 }

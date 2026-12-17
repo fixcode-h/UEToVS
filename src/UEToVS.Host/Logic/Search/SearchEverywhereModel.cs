@@ -90,6 +90,27 @@ namespace UEToVS.Host.Logic.Search
         public IReadOnlyList<string> RecentPaths { get; set; } = Array.Empty<string>();
 
         public string ProjectRoot { get; set; }
+
+        /// <summary>The active document, for ":120" (line of the current file); null when no document is open.</summary>
+        public string CurrentFile { get; set; }
+
+        /// <summary>Disk check for a pasted absolute path (tests replace it).</summary>
+        public Func<string, bool> FileExists { get; set; }
+    }
+
+    /// <summary>One reading of the input to try; every reading after the first explains itself with <see cref="Note"/>.</summary>
+    public sealed class SearchAttempt
+    {
+        public SearchQuery Query { get; set; }
+
+        /// <summary>Also accept typos and letters in order (only ever a later attempt).</summary>
+        public bool Tolerant { get; set; }
+
+        /// <summary>Shown above the results of a relaxed attempt; null for the query as typed.</summary>
+        public string Note { get; set; }
+
+        /// <summary>Position in the ladder, for the log (0 = as typed).</summary>
+        public int Level { get; set; }
     }
 
     /// <summary>
@@ -138,7 +159,86 @@ namespace UEToVS.Host.Logic.Search
         /// <summary>True when the tab needs the engine (everything except Actions).</summary>
         public static bool NeedsEngine(SearchTab tab) => tab != SearchTab.Actions;
 
-        public static SearchRequest BuildRequest(SearchQuery q, SearchTab tab, SearchOptions o)
+        /// <summary>At most this many readings of one input are sent to the engine.</summary>
+        public const int MaxAttempts = 3;
+
+        /// <summary>Shorter patterns are not retried with typo tolerance (they would match almost anything).</summary>
+        public const int TolerantMinLength = 3;
+
+        /// <summary>Score added to the file / asset whose full path is the one that was pasted.</summary>
+        public const int PathMatchBonus = 50000;
+
+        /// <summary>
+        /// What to try, in order, until something is found: the input as typed, its first other reading ("UFoo::Bar"
+        /// without the class, the function of a stack frame …), then the last reading with typo tolerance. A quoted
+        /// (exact) query is never relaxed. The later attempts only run after an attempt found nothing.
+        /// </summary>
+        public static List<SearchAttempt> Attempts(SearchQuery q)
+        {
+            var list = new List<SearchAttempt> { new SearchAttempt { Query = q } };
+            if (q == null || q.IsEmpty || q.IsExact) return list;
+            var last = q;
+            if (q.Alternatives.Count > 0)
+            {
+                last = q.Alternatives[0];
+                list.Add(new SearchAttempt { Query = last, Note = FeatureStrings.RelaxedTo(last.Display), Level = 1 });
+            }
+            if (last.Pattern.Length >= TolerantMinLength)
+                list.Add(new SearchAttempt { Query = last, Tolerant = true, Note = FeatureStrings.RelaxedTypos, Level = list.Count });
+            if (list.Count > MaxAttempts) list.RemoveRange(MaxAttempts, list.Count - MaxAttempts);
+            return list;
+        }
+
+        /// <summary>Rows the engine found (types, symbols, files, assets): zero means "try the next attempt".</summary>
+        public static int EngineRowCount(SearchRowSet set)
+        {
+            int n = 0;
+            foreach (var r in set.Rows)
+                if (r.Kind == SearchRowKind.Type || r.Kind == SearchRowKind.Symbol || r.Kind == SearchRowKind.File || r.Kind == SearchRowKind.Asset) n++;
+            return n;
+        }
+
+        /// <summary>Puts the "no exact match; showing …" line of a relaxed attempt above its rows.</summary>
+        public static void AddNote(SearchRowSet set, SearchAttempt attempt)
+        {
+            if (attempt?.Note == null || set.Rows.Count == 0) return;
+            set.Rows.Insert(0, new SearchRow { Kind = SearchRowKind.Hint, Title = attempt.Note });
+        }
+
+        /// <summary>
+        /// Nothing found at all: rows that say what to do next instead of a blank page (search every tab, the
+        /// "UE reflected only" filter). Leaves a set with rows alone.
+        /// </summary>
+        public static void AddSuggestions(SearchRowSet set, SearchTab tab, SearchOptions o)
+        {
+            if (set.Rows.Count > 0) return;
+            if (o != null && o.OnlyReflected && (tab == SearchTab.All || tab == SearchTab.Types || tab == SearchTab.Symbols))
+                set.Rows.Add(new SearchRow { Kind = SearchRowKind.Hint, Title = FeatureStrings.ReflectedFilterOn });
+            if (tab != SearchTab.All)
+                set.Rows.Add(new SearchRow { Kind = SearchRowKind.More, Title = FeatureStrings.SearchInAllTabs, TargetTab = SearchTab.All, Glyph = UiGlyph.Keyword });
+        }
+
+        /// <summary>":120": one row that jumps to that line of the active document; empty without one.</summary>
+        public static SearchRowSet LineRows(SearchQuery q, SearchOptions o)
+        {
+            var set = new SearchRowSet();
+            if (q == null || !q.CurrentFileLine || !q.Line.HasValue || string.IsNullOrEmpty(o?.CurrentFile)) return set;
+            var row = new SearchRow
+            {
+                Kind = SearchRowKind.File,
+                Title = Path.GetFileName(o.CurrentFile),
+                Detail = FeatureStrings.GoToLine(q.Line.Value),
+                Glyph = UiGlyph.File,
+                FilePath = o.CurrentFile,
+                Line = Math.Max(0, q.Line.Value - 1),
+                Column = Math.Max(0, (q.Column ?? 1) - 1),
+            };
+            AddFileBadge(row, o.CurrentFile);
+            set.Rows.Add(row);
+            return set;
+        }
+
+        public static SearchRequest BuildRequest(SearchQuery q, SearchTab tab, SearchOptions o, bool tolerant = false)
         {
             var req = new SearchRequest
             {
@@ -151,6 +251,10 @@ namespace UEToVS.Host.Logic.Search
                 IncludeNonProject = o.IncludeNonProject,
                 MaxResultsPerCategory = tab == SearchTab.All ? AllTabGroupSize * 3 : Math.Max(10, o.MaxResultsPerCategory),
                 RecentPaths = (o.RecentPaths ?? Array.Empty<string>()).Take(50).ToArray(),
+                ParameterHints = q.ParameterHints.Count == 0 ? null : q.ParameterHints.ToArray(),
+                PreferCallable = q.CallLike,
+                Exact = q.IsExact,
+                Tolerant = tolerant,
             };
             if (q.LooksLikeFile && tab == SearchTab.All)
             {
@@ -230,13 +334,16 @@ namespace UEToVS.Host.Logic.Search
             }
 
             var hits = resp?.Hits ?? new List<SearchHit>();
-            var types = hits.Where(h => h.Category == ResultCategory.Type && h.Symbol != null).Select(h => FromSymbol(h, q, true)).ToList();
+            var types = hits.Where(h => h.Category == ResultCategory.Type && h.Symbol != null).Select(h => FromSymbol(h, q, true, true)).ToList();
             if (o.OnlyReflected) types = types.Where(r => (r.Symbol.Ue & (UeFlags.UClass | UeFlags.UStruct | UeFlags.UEnum | UeFlags.UInterface)) != 0).ToList();
-            var symbols = hits.Where(h => h.Category == ResultCategory.Symbol && h.Symbol != null).Select(h => FromSymbol(h, q, false)).ToList();
+            var symbols = hits.Where(h => h.Category == ResultCategory.Symbol && h.Symbol != null).Select(h => FromSymbol(h, q, false, true)).ToList();
             if (o.OnlyReflected) symbols = symbols.Where(r => (r.Symbol.Ue & (UeFlags.UFunction | UeFlags.UProperty)) != 0).ToList();
             var files = hits.Where(h => h.Category == ResultCategory.File && h.File != null && MatchesFragments(h.File.RelativePath ?? h.File.Path, q.PathFragments))
                             .Select(h => FromFile(h, q)).ToList();
             var assets = hits.Where(h => h.Category == ResultCategory.Asset && h.Asset != null).Select(FromAsset).ToList();
+            ApplyPastedPath(q, o, files, assets);
+            if (q.AbsolutePath != null) files = files.OrderByDescending(r => r.Score).ToList();
+            if (q.AssetPath != null) assets = assets.OrderByDescending(r => r.Score).ToList();
 
             set.TabCounts[TabId(SearchTab.Types)] = types.Count;
             set.TabCounts[TabId(SearchTab.Symbols)] = symbols.Count;
@@ -267,6 +374,74 @@ namespace UEToVS.Host.Logic.Search
                 set.Rows.AddRange(rows.OrderByDescending(r => r.Score));
             }
             return set;
+        }
+
+        /// <summary>
+        /// A pasted absolute path or asset path names one item: it goes first whatever its name score. An existing file
+        /// the index does not know (outside the project and the engine) still gets a row, so the path can be opened.
+        /// </summary>
+        private static void ApplyPastedPath(SearchQuery q, SearchOptions o, List<SearchRow> files, List<SearchRow> assets)
+        {
+            if (q == null) return;
+            if (q.AssetPath != null)
+            {
+                foreach (var a in assets)
+                {
+                    string path = a.Asset?.ObjectPath;
+                    if (path == null || !path.StartsWith(q.AssetPath, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (path.Length == q.AssetPath.Length || path[q.AssetPath.Length] == '.') a.Score += PathMatchBonus;
+                }
+            }
+            if (q.AbsolutePath == null) return;
+            bool found = false;
+            foreach (var f in files)
+            {
+                if (!SamePath(f.FilePath, q.AbsolutePath)) continue;
+                f.Score += PathMatchBonus;
+                found = true;
+            }
+            if (found) return;
+            var exists = o?.FileExists ?? File.Exists;
+            bool onDisk;
+            try { onDisk = exists(q.AbsolutePath); }
+            catch (Exception) { onDisk = false; } // a malformed path is just "not there"
+            if (!onDisk) return;
+            var row = new SearchRow
+            {
+                Kind = SearchRowKind.File,
+                Title = Path.GetFileName(q.AbsolutePath),
+                Detail = ShortDir(q.AbsolutePath, o?.ProjectRoot),
+                Right = FeatureStrings.OpenFileOutsideIndex,
+                Glyph = UiGlyph.File,
+                Score = PathMatchBonus * 2,
+                FilePath = q.AbsolutePath,
+                Line = q.Line.HasValue ? q.Line.Value - 1 : -1,
+                Column = Math.Max(0, (q.Column ?? 1) - 1),
+                IsNonProject = true,
+            };
+            AddFileBadge(row, q.AbsolutePath);
+            files.Insert(0, row);
+        }
+
+        private static bool SamePath(string a, string b) =>
+            a != null && b != null && string.Equals(a.Replace('/', '\\'), b.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>"(int32 X, bool bY = false)" of a function's rendered signature, shortened; null for anything else.</summary>
+        public static string ParameterText(SymbolInfo s, int maxLength = 60)
+        {
+            if (s == null || string.IsNullOrEmpty(s.Signature)) return null;
+            if (s.Kind != Contracts.SymbolKind.Method && s.Kind != Contracts.SymbolKind.Function && s.Kind != Contracts.SymbolKind.Constructor) return null;
+            int open = s.Signature.IndexOf('(');
+            if (open < 0) return null;
+            int depth = 0, close = -1;
+            for (int i = open; i < s.Signature.Length && close < 0; i++)
+            {
+                if (s.Signature[i] == '(') depth++;
+                else if (s.Signature[i] == ')' && --depth == 0) close = i;
+            }
+            string inner = (close < 0 ? s.Signature.Substring(open + 1) : s.Signature.Substring(open + 1, close - open - 1)).Trim();
+            if (inner.Length > maxLength) inner = inner.Substring(0, maxLength - 1) + "…";
+            return "(" + inner + ")";
         }
 
         /// <summary>Footer text: index progress, non-project hint, fallback note. Null when nothing to say.</summary>
@@ -316,7 +491,8 @@ namespace UEToVS.Host.Logic.Search
             k == Contracts.SymbolKind.Class || k == Contracts.SymbolKind.Struct || k == Contracts.SymbolKind.Enum ||
             k == Contracts.SymbolKind.Union || k == Contracts.SymbolKind.Typedef || k == Contracts.SymbolKind.Delegate;
 
-        public static SearchRow FromSymbol(SearchHit h, SearchQuery q, bool isType)
+        /// <param name="showParameters">Search Everywhere: a function shows its parameter list, so overloads can be told apart.</param>
+        public static SearchRow FromSymbol(SearchHit h, SearchQuery q, bool isType, bool showParameters = false)
         {
             var s = h.Symbol;
             string path = s.Location?.FilePath;
@@ -326,12 +502,13 @@ namespace UEToVS.Host.Logic.Search
                 line = q.Line.Value - 1;
                 col = (q.Column ?? 1) - 1;
             }
+            string parameters = showParameters ? ParameterText(s) : null;
             var row = new SearchRow
             {
                 Kind = isType ? SearchRowKind.Type : SearchRowKind.Symbol,
                 Title = s.Name,
                 Highlights = h.Highlights ?? Array.Empty<int>(),
-                Detail = (string.IsNullOrEmpty(s.Container) ? "" : s.Container + "  ") +
+                Detail = (parameters == null ? "" : parameters + "  ") + (string.IsNullOrEmpty(s.Container) ? "" : s.Container + "  ") +
                          (path == null ? "" : Path.GetFileName(path) + ":" + ((s.Location?.Line ?? 0) + 1)),
                 Right = OriginText(s.Module, s.Origin),
                 Glyph = GlyphFor(s),

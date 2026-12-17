@@ -41,6 +41,9 @@ namespace UEToVS.Engine.Index.Query
 
         /// <summary>Pattern without wildcards, original case; null when it has non-ASCII characters.</summary>
         private readonly byte[] _caseFilter;
+
+        /// <summary>Lowercase parameter type hints of a pasted call ("Foo(EBar"); null when there are none.</summary>
+        private readonly string[] _hints;
         private readonly Dictionary<string, int> _recent;
         private readonly int _max;
         private readonly TopN _types;
@@ -90,6 +93,7 @@ namespace UEToVS.Engine.Index.Query
             bool ascii = true;
             foreach (char c in raw) ascii &= c < 128;
             _caseFilter = ascii ? Encoding.ASCII.GetBytes(raw) : null;
+            _hints = NormalizeHints(req.ParameterHints);
             _recent = BuildRecentMap(req.RecentPaths);
             _max = Math.Max(1, req.MaxResultsPerCategory);
             _types = new TopN(_max * 3);
@@ -359,6 +363,7 @@ namespace UEToVS.Engine.Index.Query
                 name ??= seg.GetString(r.NameId);
                 var m = isType ? (unreal ??= _matcher.MatchUnreal(name)) : (plain ??= _matcher.Match(name));
                 if (!m.IsMatch) continue;
+                if (_req.Exact && m.Kind != MatchKind.Exact) continue;
 
                 int containerBonus = 0;
                 if (_containerMatcher != null)
@@ -382,6 +387,7 @@ namespace UEToVS.Engine.Index.Query
 
                 int score = m.Score + OriginBonus(f.ItemOrigin) + KindBonus(kind) + containerBonus;
                 if (r.Ue != 0) score += 150;
+                if (_req.PreferCallable && IsCallable(kind)) score += CallableBonus;
                 if (!r.IsDefinition && (kind == SymbolKind.Method || kind == SymbolKind.Function)) score += 50;
                 if (_segRecent != null && _segRecent.TryGetValue(r.FileId, out int rank)) score += RecentBoost(rank, 2000, 40);
 
@@ -414,6 +420,7 @@ namespace UEToVS.Engine.Index.Query
                     if (!_tolerant && !Subsequence(df.NameLower[i], _filter)) continue;
                     var m = isType ? _matcher.MatchUnreal(d.Name) : _matcher.Match(d.Name);
                     if (!m.IsMatch) continue;
+                    if (_req.Exact && m.Kind != MatchKind.Exact) continue;
                     int containerBonus = 0;
                     if (_containerMatcher != null)
                     {
@@ -429,6 +436,7 @@ namespace UEToVS.Engine.Index.Query
                     }
                     int score = m.Score + OriginBonus(df.Source.Origin) + KindBonus(d.Kind) + containerBonus;
                     if (d.Ue != UeFlags.None) score += 150;
+                    if (_req.PreferCallable && IsCallable(d.Kind)) score += CallableBonus;
                     if (!d.IsDefinition && (d.Kind == SymbolKind.Method || d.Kind == SymbolKind.Function)) score += 50;
                     if (rank >= 0) score += RecentBoost(rank, 2000, 40);
                     (isType ? _types : _symbols).Add(new Candidate
@@ -494,18 +502,50 @@ namespace UEToVS.Engine.Index.Query
             bag.Sort(CompareCandidates);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var hits = new List<SearchHit>();
+            if (_hints != null) return FinishSymbolsWithHints(bag, cat, seen, hits);
             foreach (var c in bag)
             {
-                var info = c.Source >= 0 ? Dto.Symbol(_snap.Bases[c.Source].Segment, (uint)c.Index) : Dto.Symbol(c.Delta, c.Index);
+                var info = Materialize(c);
                 // declaration and definition of the same function collapse into one entry
-                string key = info.Kind + "|" + info.Container + "|" + info.Name +
-                             (info.Kind == SymbolKind.Class || info.Kind == SymbolKind.Struct ? "|" + info.Location.FilePath : "");
-                if (!seen.Add(key)) continue;
+                if (!seen.Add(DedupeKey(info, null))) continue;
                 hits.Add(new SearchHit { Category = cat, Score = c.Score, Highlights = Flatten(c.Match), Symbol = info });
                 if (hits.Count >= _max) break;
             }
             return hits;
         }
+
+        /// <summary>
+        /// A pasted call with parameter types: the signature is only known once a candidate is materialised, so the
+        /// bounded candidate set (at most 3 × max) is materialised, overloads whose parameter list contains the hints
+        /// get a bonus, and overloads stay separate entries (declaration and definition of one overload still collapse).
+        /// </summary>
+        private List<SearchHit> FinishSymbolsWithHints(List<Candidate> bag, ResultCategory cat, HashSet<string> seen, List<SearchHit> hits)
+        {
+            var scored = new List<(Candidate C, SymbolInfo Info, int Score, int Order)>(bag.Count);
+            for (int i = 0; i < bag.Count; i++)
+            {
+                if ((i & 63) == 0) _ct.ThrowIfCancellationRequested();
+                var info = Materialize(bag[i]);
+                int bonus = IsCallable(info.Kind) ? HintBonus(ParameterList(info.Signature), _hints) : 0;
+                scored.Add((bag[i], info, bag[i].Score + bonus, i));
+            }
+            scored.Sort((a, b) => b.Score != a.Score ? b.Score.CompareTo(a.Score) : a.Order.CompareTo(b.Order));
+            foreach (var s in scored)
+            {
+                if (!seen.Add(DedupeKey(s.Info, IsCallable(s.Info.Kind) ? ParameterKey(s.Info.Signature) : null))) continue;
+                hits.Add(new SearchHit { Category = cat, Score = s.Score, Highlights = Flatten(s.C.Match), Symbol = s.Info });
+                if (hits.Count >= _max) break;
+            }
+            return hits;
+        }
+
+        private SymbolInfo Materialize(in Candidate c) =>
+            c.Source >= 0 ? Dto.Symbol(_snap.Bases[c.Source].Segment, (uint)c.Index) : Dto.Symbol(c.Delta, c.Index);
+
+        private static string DedupeKey(SymbolInfo info, string parameters) =>
+            info.Kind + "|" + info.Container + "|" + info.Name +
+            (info.Kind == SymbolKind.Class || info.Kind == SymbolKind.Struct ? "|" + info.Location.FilePath : "") +
+            (parameters == null ? "" : "|" + parameters);
 
         private List<SearchHit> FinishFiles()
         {
@@ -562,6 +602,83 @@ namespace UEToVS.Engine.Index.Query
             SymbolKind.Field => 100,
             _ => 0,
         };
+
+        /// <summary>Above the field / method kind difference (100), below the project / engine difference (3000).</summary>
+        private const int CallableBonus = 400;
+
+        /// <summary>Per matched parameter hint; four hints outweigh nothing but equal-quality name matches.</summary>
+        private const int HintBonusStep = 500;
+
+        internal static bool IsCallable(SymbolKind k) =>
+            k == SymbolKind.Method || k == SymbolKind.Function || k == SymbolKind.Constructor || k == SymbolKind.Macro || k == SymbolKind.Delegate;
+
+        private static string[] NormalizeHints(string[] hints)
+        {
+            if (hints == null || hints.Length == 0) return null;
+            var list = new List<string>(hints.Length);
+            foreach (var h in hints)
+            {
+                string t = h?.Trim().ToLowerInvariant();
+                if (!string.IsNullOrEmpty(t) && t.Length <= 128 && !list.Contains(t) && list.Count < 8) list.Add(t);
+            }
+            return list.Count == 0 ? null : list.ToArray();
+        }
+
+        /// <summary>The text between the parentheses of a rendered signature ("void AFoo::Bar(int32 X) const" → "int32 X"); null without one.</summary>
+        internal static string ParameterList(string signature)
+        {
+            if (string.IsNullOrEmpty(signature)) return null;
+            int open = signature.IndexOf('(');
+            if (open < 0) return null;
+            int depth = 0;
+            for (int i = open; i < signature.Length; i++)
+            {
+                if (signature[i] == '(') depth++;
+                else if (signature[i] == ')' && --depth == 0) return signature.Substring(open + 1, i - open - 1);
+            }
+            return signature.Substring(open + 1);
+        }
+
+        /// <summary>
+        /// Identity of an overload: its parameters without default values and whitespace, so "bool bX = false" (declaration)
+        /// and "bool bX" (definition) are the same overload.
+        /// </summary>
+        internal static string ParameterKey(string signature)
+        {
+            string list = ParameterList(signature);
+            if (list == null) return string.Empty;
+            var sb = new StringBuilder(list.Length);
+            int depth = 0;
+            bool skipping = false;
+            foreach (char c in list)
+            {
+                if (c == '(' || c == '<' || c == '[' || c == '{') depth++;
+                else if ((c == ')' || c == '>' || c == ']' || c == '}') && depth > 0) depth--;
+                if (depth == 0 && c == ',') skipping = false;
+                else if (depth == 0 && c == '=') skipping = true;
+                if (skipping || char.IsWhiteSpace(c)) continue;
+                sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Bonus for the hints found, case-insensitive, at the start of a word of the parameter list ("ESPLEInstanceFilte" finds "ESPLEInstanceFilter Filter").</summary>
+        internal static int HintBonus(string parameterList, string[] lowerHints)
+        {
+            if (string.IsNullOrEmpty(parameterList) || lowerHints == null) return 0;
+            int found = 0;
+            foreach (var h in lowerHints)
+            {
+                for (int i = parameterList.IndexOf(h, StringComparison.OrdinalIgnoreCase); i >= 0;
+                     i = parameterList.IndexOf(h, i + 1, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (i > 0 && (char.IsLetterOrDigit(parameterList[i - 1]) || parameterList[i - 1] == '_')) continue;
+                    found++;
+                    break;
+                }
+            }
+            return Math.Min(found, 4) * HintBonusStep;
+        }
 
         private static int ContainerBonus(MatchResult cm) => cm.Kind == MatchKind.Exact ? 1500 : cm.Kind == MatchKind.Prefix ? 800 : 0;
 

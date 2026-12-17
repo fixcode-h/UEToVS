@@ -174,6 +174,126 @@ namespace UEToVS.Host.Logic.Tests
         }
 
         [Fact]
+        public void PastedCallSendsTheNameWithParameterHints()
+        {
+            var q = SearchQuery.Parse("AddMissingCategory(ESPLEInstanceFilte");
+            var r = SearchEverywhereModel.BuildRequest(q, SearchTab.All, new SearchOptions());
+            Assert.Equal("AddMissingCategory", r.Pattern);
+            Assert.Equal(new[] { "ESPLEInstanceFilte" }, r.ParameterHints);
+            Assert.True(r.PreferCallable);
+            Assert.True(r.IncludeSymbols);
+            Assert.False(r.Tolerant);
+            Assert.Null(SearchEverywhereModel.BuildRequest(SearchQuery.Parse("Tick"), SearchTab.All, new SearchOptions()).ParameterHints);
+            Assert.True(SearchEverywhereModel.BuildRequest(SearchQuery.Parse("\"Tick\""), SearchTab.All, new SearchOptions()).Exact);
+        }
+
+        [Fact]
+        public void AttemptsRelaxOnlyAfterTheTypedQuery()
+        {
+            var plain = SearchEverywhereModel.Attempts(SearchQuery.Parse("Tick"));
+            Assert.Equal(2, plain.Count);
+            Assert.False(plain[0].Tolerant);
+            Assert.Null(plain[0].Note);
+            Assert.True(plain[1].Tolerant);
+            Assert.NotNull(plain[1].Note);
+
+            var qualified = SearchEverywhereModel.Attempts(SearchQuery.Parse("AMyActor::GetActorLocation("));
+            Assert.Equal(SearchEverywhereModel.MaxAttempts, qualified.Count);
+            Assert.Equal("AMyActor", qualified[0].Query.Container);
+            Assert.Null(qualified[1].Query.Container);
+            Assert.Contains("GetActorLocation", qualified[1].Note);
+            Assert.True(qualified[2].Tolerant);
+            Assert.True(SearchEverywhereModel.BuildRequest(qualified[2].Query, SearchTab.All, new SearchOptions(), qualified[2].Tolerant).Tolerant);
+
+            Assert.Single(SearchEverywhereModel.Attempts(SearchQuery.Parse("\"Tick\"")));  // exact is never relaxed
+            Assert.Single(SearchEverywhereModel.Attempts(SearchQuery.Parse("ab")));          // too short for typos
+        }
+
+        [Fact]
+        public void RelaxedAttemptExplainsItselfAboveTheRows()
+        {
+            var resp = new SearchResponse { IndexReady = true };
+            resp.Hits.Add(Sym("Tick", ResultCategory.Symbol, 10, kind: Contracts.SymbolKind.Method));
+            var attempt = SearchEverywhereModel.Attempts(SearchQuery.Parse("AFoo::Tick"))[1];
+            var set = SearchEverywhereModel.BuildRows(attempt.Query, SearchTab.Symbols, resp, new SearchOptions(), null);
+            Assert.Equal(1, SearchEverywhereModel.EngineRowCount(set));
+            SearchEverywhereModel.AddNote(set, attempt);
+            Assert.Equal(SearchRowKind.Hint, set.Rows[0].Kind);
+            Assert.False(set.Rows[0].IsSelectable);
+            Assert.Equal(1, SearchEverywhereModel.EngineRowCount(set));
+        }
+
+        [Fact]
+        public void NothingFoundOffersTheAllTabAndNamesTheFilter()
+        {
+            var set = SearchEverywhereModel.BuildRows(SearchQuery.Parse("Zzz"), SearchTab.Symbols, new SearchResponse(), new SearchOptions(), null);
+            SearchEverywhereModel.AddSuggestions(set, SearchTab.Symbols, new SearchOptions { OnlyReflected = true });
+            Assert.Equal(SearchRowKind.Hint, set.Rows[0].Kind);
+            Assert.Equal(SearchTab.All, set.Rows[1].TargetTab);
+            var all = new SearchRowSet();
+            SearchEverywhereModel.AddSuggestions(all, SearchTab.All, new SearchOptions());
+            Assert.Empty(all.Rows);
+        }
+
+        [Fact]
+        public void FunctionRowsShowTheirParameters()
+        {
+            var hit = Sym("Bar", ResultCategory.Symbol, 10, kind: Contracts.SymbolKind.Method);
+            hit.Symbol.Container = "UFoo";
+            hit.Symbol.Signature = "virtual void Bar(int32 X, bool bY = false) const";
+            var resp = new SearchResponse { IndexReady = true };
+            resp.Hits.Add(hit);
+            var set = SearchEverywhereModel.BuildRows(SearchQuery.Parse("Bar"), SearchTab.Symbols, resp, new SearchOptions(), null);
+            Assert.StartsWith("(int32 X, bool bY = false)  UFoo", set.Rows[0].Detail);
+            // other popups (file structure …) keep their rows as they were
+            Assert.StartsWith("UFoo", SearchEverywhereModel.FromSymbol(hit, null, false).Detail);
+            Assert.Null(SearchEverywhereModel.ParameterText(Sym("AActor", ResultCategory.Type, 1).Symbol));
+        }
+
+        [Fact]
+        public void PastedAbsolutePathPutsThatFileFirstAndOpensUnindexedFiles()
+        {
+            var resp = new SearchResponse { IndexReady = true };
+            resp.Hits.Add(File("D:/Other/Foo.cpp", 900));
+            resp.Hits.Add(File("D:/Proj/Source/Foo.cpp", 100));
+            var q = SearchQuery.Parse(@"D:\Proj\Source\Foo.cpp(12,3): error C2065: x");
+            var set = SearchEverywhereModel.BuildRows(q, SearchTab.Files, resp, new SearchOptions { FileExists = _ => false }, null);
+            Assert.Equal("D:/Proj/Source/Foo.cpp", set.Rows[0].FilePath);
+            Assert.Equal(11, set.Rows[0].Line);
+
+            var missing = SearchQuery.Parse(@"D:\Elsewhere\Bar.cpp:7");
+            var none = SearchEverywhereModel.BuildRows(missing, SearchTab.Files, new SearchResponse(), new SearchOptions { FileExists = _ => false }, null);
+            Assert.Empty(none.Rows);
+            var onDisk = SearchEverywhereModel.BuildRows(missing, SearchTab.Files, new SearchResponse(), new SearchOptions { FileExists = _ => true }, null);
+            Assert.Equal(@"D:\Elsewhere\Bar.cpp", onDisk.Rows[0].FilePath);
+            Assert.Equal(6, onDisk.Rows[0].Line);
+        }
+
+        [Fact]
+        public void PastedAssetPathSearchesAssetsAndPutsThatAssetFirst()
+        {
+            var q = SearchQuery.Parse("/Game/UI/WBP_Main.WBP_Main_C");
+            Assert.True(SearchEverywhereModel.BuildRequest(q, SearchTab.All, new SearchOptions()).IncludeAssets);
+            var resp = new SearchResponse { IndexReady = true };
+            resp.Hits.Add(new SearchHit { Category = ResultCategory.Asset, Score = 900, Asset = new AssetItem { Name = "WBP_Main", ObjectPath = "/Game/Old/WBP_Main.WBP_Main" } });
+            resp.Hits.Add(new SearchHit { Category = ResultCategory.Asset, Score = 100, Asset = new AssetItem { Name = "WBP_Main", ObjectPath = "/Game/UI/WBP_Main.WBP_Main" } });
+            var set = SearchEverywhereModel.BuildRows(q, SearchTab.Assets, resp, new SearchOptions(), null);
+            Assert.Equal("/Game/UI/WBP_Main.WBP_Main", set.Rows[0].Asset.ObjectPath);
+        }
+
+        [Fact]
+        public void ColonLineGoesToTheCurrentFile()
+        {
+            var q = SearchQuery.Parse(":120:8");
+            var set = SearchEverywhereModel.LineRows(q, new SearchOptions { CurrentFile = "/p/Foo.cpp" });
+            var row = Assert.Single(set.Rows);
+            Assert.Equal("/p/Foo.cpp", row.FilePath);
+            Assert.Equal(119, row.Line);
+            Assert.Equal(7, row.Column);
+            Assert.Empty(SearchEverywhereModel.LineRows(q, new SearchOptions()).Rows);
+        }
+
+        [Fact]
         public void LineSuffixJumpsToLine()
         {
             var resp = new SearchResponse { IndexReady = true };

@@ -50,10 +50,16 @@ namespace UEToVS.Host.Logic.Localization
         public static string TabActions => Loc.T("操作", "Actions");
         public static string FilterNonProject => Loc.T("包含非项目项", "Include non-project items");
         public static string FilterReflected => Loc.T("仅 UE 反射", "UE reflected only");
-        public static string SearchPlaceholder => Loc.T("类型、符号、文件、资产或操作 · /types /files 前缀 · 文件名:行号",
-                                                       "Types, symbols, files, assets or actions · /types /files prefixes · file:line");
+        public static string SearchPlaceholder => Loc.T("类型、符号、文件、资产或操作 · /types /files 前缀 · 文件名:行号 · 可直接粘贴调用、签名、报错行或路径",
+                                                       "Types, symbols, files, assets or actions · /types /files prefixes · file:line · paste a call, signature, error line or path");
         public static string SearchEmptyHint => Loc.T("输入以搜索；双击 Shift 切换“包含非项目项”", "Type to search; double Shift toggles non-project items");
         public static string AssetsEmptyHint => Loc.T("输入资产名称（需要索引完成蓝图扫描）", "Type an asset name (needs the Blueprint scan)");
+        public static string RelaxedTo(string shown) => Loc.T("没有完全匹配的结果，显示“" + shown + "”的结果", "No exact match; showing results for \"" + shown + "\"");
+        public static string RelaxedTypos => Loc.T("没有完全匹配的结果，显示拼写相近的结果", "No exact match; showing similar spellings");
+        public static string SearchInAllTabs => Loc.T("在“全部”里搜索…", "Search in All...");
+        public static string ReflectedFilterOn => Loc.T("已打开“仅 UE 反射”，关掉后可能有更多结果", "\"UE reflected only\" is on; turning it off may find more");
+        public static string GoToLine(int line) => Loc.T("转到当前文件第 " + line + " 行", "Go to line " + line + " of the current file");
+        public static string OpenFileOutsideIndex => Loc.T("不在索引里的文件", "File outside the index");
         public static string RecentFilesGroup => Loc.T("最近打开的文件", "Recently opened files");
         public static string Edited => Loc.T("已编辑", "edited");
         public static string SwitchToTab(string tab) => Loc.T("切换到 " + tab, "Switch to " + tab);
