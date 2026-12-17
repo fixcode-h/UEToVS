@@ -70,6 +70,15 @@ namespace UEToVS.Engine.Indexing
 
         /// <summary>See <see cref="SearchRequest.Tolerant"/>.</summary>
         public bool Tolerant { get; set; }
+
+        /// <summary>See <see cref="SearchRequest.ParameterHints"/>.</summary>
+        public string[] ParameterHints { get; set; }
+
+        /// <summary>See <see cref="SearchRequest.PreferCallable"/>.</summary>
+        public bool PreferCallable { get; set; }
+
+        /// <summary>See <see cref="SearchRequest.Exact"/>.</summary>
+        public bool Exact { get; set; }
     }
 
     public sealed class SymbolMatch

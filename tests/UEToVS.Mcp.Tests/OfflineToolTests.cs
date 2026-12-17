@@ -45,6 +45,19 @@ namespace UEToVS.Mcp.Tests
             Assert.Equal("index", r.Str("source"));
         }
 
+        [Theory]
+        [InlineData("Fire(")]
+        [InlineData("AMyCharacter::Fire(int32 Count);")]
+        [InlineData("Hero->Fire(Count)")]
+        [InlineData("void AMyCharacter::Fire")]
+        public async Task SearchSymbols_AcceptsPastedCallsAndSignatures(string query)
+        {
+            var fuzzy = await _f.Call("search_symbols", new { query });
+            Assert.Equal("Fire", fuzzy.Items().First().Str("name"));
+            var exact = await _f.Call("search_symbols", new { query, match = "exact" });
+            Assert.Equal(2, exact.Int("count"));
+        }
+
         [Fact]
         public async Task SearchSymbols_ExactKindsUeAndScope()
         {

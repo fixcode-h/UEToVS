@@ -6,6 +6,18 @@
 - 节内用 `### 新功能`、`### 改进`、`### Bug 修复`、`### 注意` 等小标题，条目写成 `- **短标题** — 说明`。
 - 改了 `src/` 的 PR 必须在最上面加一个新版本节（PR 检查会验证），这样每次合并都会出一个带更新日志的包。
 
+## v0.11.5
+
+### 改进
+- **全局搜索能搜带括号的内容了** — 以前输入 `AddMissingCategory(ESPLEInstanceFilte` 这种从调用处或签名里复制来的文字，整串连同括号被当成符号名，所有页签都是 0 条。现在搜索前先把输入规范化（新模块 `UEToVS.Core/Query/QueryNormalizer`，参照 IntelliJ 的做法）：`Foo(`、`Foo()`、`UFoo::Bar(int32 A, const FString& B) const`、`void UFoo::Bar(int32 A);`、`Obj->Func(Arg)`、`GetWorld()->SpawnActor<AFoo>(`、`&UFoo::Bar`、`TArray<FName>`、`class MYGAME_API UFoo : public UObject` 都按名字搜。平时输入的名字、空格和 `*` 通配符不受影响
+- **括号里的参数用来挑重载** — 带参数时同名重载不再合并成一条，参数列表里有这些类型的排在前面（类型名只写了一半也行），函数排在同名字段前面；参数只影响排序，写错了也照样列出同名结果。结果行在名字后面显示参数列表，能看出是哪个重载。用的是索引里已有的签名，不增加索引内容和内存
+- **认得更多“文件 + 行号”的写法** — 编译输出 `Foo.cpp(120,8): error C2065: …`、`Foo.cpp:12:3: error: …`，`Foo.cpp#L120`，`Foo.cpp line 120`，UE 的 `[File:D:\…\Foo.cpp] [Line: 123]`，崩溃堆栈的一行 `UnrealEditor-MyGame.dll!UFoo::Bar(int) [D:\…\Foo.cpp:123]`（先按文件和行找，找不到再按函数找），VS 调用堆栈窗口复制的一行，`#include "Foo/Bar.h"`。输入 `:120` 跳到当前文件第 120 行
+- **粘贴绝对路径和资产路径** — `D:\Proj\Source\Foo.cpp`（可带行号）把这个文件排在最前；文件不在索引里但磁盘上有，也给出一行可以直接打开。`/Game/UI/WBP_Main.WBP_Main_C`、`Blueprint'/Game/UI/WBP_Main.WBP_Main'` 搜资产并把这个路径的排最前（以前以 `/` 开头会被当成前缀命令，什么都不显示），`/Script/MyGame.MyClass` 搜对应的类
+- **没有结果时自动放宽** — 只在一条都没搜到时才多查，最多再查 2 次：先换一种理解（`UFoo::Bar` 去掉类名，适合继承来的成员或类名写错；`Obj.Func(` 把 `Obj` 当类名；`TArray<FName>` 搜 `FName`），再打开拼写容错（打错一两个字母、字母顺序对但不连续，和补全用的是同一套）。放宽后的结果上面有一行说明。加引号 `"Name"` 是精确匹配，不放宽
+- **没有结果时给出下一步** — 在“类型 / 符号 / 文件 / 资产”页签搜不到时，列表里出现“在‘全部’里搜索…”；开着“仅 UE 反射”时提示关掉它可能有更多结果
+- **MCP 的 `search_symbols` 同样接受带括号的写法** — Agent 传 `UFoo::Bar(int32 A)`、`Obj->Bar(` 时和全局搜索用同一个规范化，参数类型用来给重载排序；没有新增工具
+- **日志** — `search.query` 多了 `shape`（识别出的输入形态：code / location / stackFrame / include / assetPath / exact / line / plain）、`hints`（参数个数）、`relaxed`（0 = 按原样搜到，1 以上 = 放宽到第几步，-1 = 都没搜到）；`search.engine` 多了 `level` 和 `tolerant`。仍然不记录输入的原文
+
 ## v0.11.4
 
 ### 新功能

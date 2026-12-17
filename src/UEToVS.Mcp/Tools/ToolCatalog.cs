@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using UEToVS.Contracts;
+using UEToVS.Core.Query;
 using UEToVS.Mcp.Data;
 
 namespace UEToVS.Mcp.Tools
@@ -223,7 +224,7 @@ namespace UEToVS.Mcp.Tools
             "search_symbols", "Search C++ symbols",
             ToolGuides.Description("search_symbols"),
             Schema(
-                "\"query\":{\"type\":\"string\",\"description\":\"Identifier or fragment. 'Outer::Name' restricts the container.\"}," +
+                "\"query\":{\"type\":\"string\",\"description\":\"Identifier or fragment. 'Outer::Name' restricts the container. A pasted call or signature ('UFoo::Bar(int32 A)', 'Obj->Bar(') is reduced to the name; its parameter types rank the overloads.\"}," +
                 "\"match\":{\"type\":\"string\",\"enum\":[\"fuzzy\",\"exact\"],\"description\":\"fuzzy (default) or exact name.\"}," +
                 "\"kinds\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"" + KindsDesc + "\"}," +
                 "\"ue\":{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"Only symbols with any of these UE markers: UCLASS, USTRUCT, UENUM, UINTERFACE, UFUNCTION, UPROPERTY, UDELEGATE, UMETA, REFLECTED (= any).\"}," +
@@ -241,6 +242,18 @@ namespace UEToVS.Mcp.Tools
             string container = a.String("container", maxLength: 256);
             bool all = a.Choice("scope", "project", "project", "all") == "all";
             var (limit, offset) = Paging(a);
+
+            // Agents paste what they see: "Foo(EBar", "void UFoo::Bar(int32 A);", "Obj->Func(", a stack frame. The same
+            // normalizer as Search Everywhere reduces that to the name; the parameter types only rank overloads.
+            string[] parameterHints = null;
+            bool callLike = false;
+            var normalized = QueryNormalizer.Normalize(query);
+            if ((normalized.Shape == "code" || normalized.Shape == "stackFrame") && !normalized.IsFile && normalized.Text.Length > 0)
+            {
+                query = normalized.Text;
+                callLike = normalized.CallLike;
+                if (normalized.ParameterHints.Count > 0) parameterHints = normalized.ParameterHints.ToArray();
+            }
 
             var (name, qual) = CppText.SplitQualified(query);
             if (string.IsNullOrEmpty(name)) throw ToolArgs.Invalid("'query' has no identifier");
@@ -278,6 +291,8 @@ namespace UEToVS.Mcp.Tools
                     IncludeNonProject = all,
                     RequireUe = ue,
                     MaxResultsPerCategory = fetch,
+                    ParameterHints = parameterHints,
+                    PreferCallable = callLike,
                 }, ct).ConfigureAwait(false);
                 source = resp.Source;
                 note = resp.Note;

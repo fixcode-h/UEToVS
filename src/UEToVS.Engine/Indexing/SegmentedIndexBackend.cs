@@ -95,6 +95,9 @@ namespace UEToVS.Engine.Indexing
                 RequireUe = query.RequireUe,
                 MaxResultsPerCategory = query.MaxResults,
                 Tolerant = query.Tolerant,
+                ParameterHints = query.ParameterHints,
+                PreferCallable = query.PreferCallable,
+                Exact = query.Exact,
             }, ct);
             foreach (var h in resp.Hits)
             {

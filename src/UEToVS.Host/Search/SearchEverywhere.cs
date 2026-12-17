@@ -137,6 +137,21 @@ namespace UEToVS.Host.Search
             };
         }
 
+        /// <summary>The document the palette was opened over (":120" jumps inside it).</summary>
+        private static string CurrentFile()
+        {
+            try
+            {
+                var view = VsEditor.ActiveTextView();
+                return view == null ? null : VsEditor.FilePathOf(view.TextBuffer);
+            }
+            catch (Exception ex)
+            {
+                L.Debug("search.currentFile.failed", ex.Message);
+                return null;
+            }
+        }
+
         private string ProjectRoot()
         {
             string uproject = _package.Unreal?.ProjectFile;
@@ -161,11 +176,18 @@ namespace UEToVS.Host.Search
             var o = Options(query);
             SearchRowSet set;
             string outcome = "ok";
+            int level = 0;
 
             if (q.IsPrefixCommandListing)
             {
                 set = SearchEverywhereModel.PrefixRows(text);
                 outcome = "prefix";
+            }
+            else if (q.CurrentFileLine)
+            {
+                o.CurrentFile = CurrentFile();
+                set = SearchEverywhereModel.LineRows(q, o);
+                outcome = "line";
             }
             else
             {
@@ -179,9 +201,7 @@ namespace UEToVS.Host.Search
                 }
                 else
                 {
-                    var actions = tab == SearchTab.All ? ActionRows(q.Pattern, SearchEverywhereModel.AllTabGroupSize + 1)
-                                : tab == SearchTab.Actions ? ActionRows(q.Pattern, 200)
-                                : null;
+                    var actions = ActionsFor(q, tab);
                     var engine = _package.Engine;
                     if (!SearchEverywhereModel.NeedsEngine(tab))
                     {
@@ -198,17 +218,38 @@ namespace UEToVS.Host.Search
                         // Partial: actions first (instant), engine hits follow.
                         if (tab == SearchTab.All && actions != null && actions.Count > 0)
                             partial?.Report(new PaletteResult<SearchRow> { Items = SearchEverywhereModel.BuildRows(q, SearchTab.All, new SearchResponse { IndexReady = true }, o, actions).Rows, IsComplete = false });
-                        var req = SearchEverywhereModel.BuildRequest(q, tab, o);
-                        SearchResponse resp;
-                        bool fellBack = false;
+                        // The input as typed first; only when the engine finds nothing, its other readings (without the
+                        // class, the function of a stack frame …) and last typo tolerance. See SearchEverywhereModel.Attempts.
+                        var attempts = SearchEverywhereModel.Attempts(q);
+                        set = null;
+                        SearchRowSet first = null;
                         try
                         {
-                            resp = await EngineQueries.SearchAsync(engine, req, ct).ConfigureAwait(true);
-                            if (SearchEverywhereModel.ShouldFallBackToNonProject(o, resp))
+                            foreach (var attempt in attempts)
                             {
-                                req.IncludeNonProject = true;
-                                resp = await EngineQueries.SearchAsync(engine, req, ct).ConfigureAwait(true);
-                                fellBack = true;
+                                var aq = attempt.Query;
+                                var attemptActions = ReferenceEquals(aq, q) ? actions : ActionsFor(aq, tab);
+                                var req = SearchEverywhereModel.BuildRequest(aq, tab, o, attempt.Tolerant);
+                                bool fellBack = false;
+                                var resp = await EngineQueries.SearchAsync(engine, req, ct).ConfigureAwait(true);
+                                if (SearchEverywhereModel.ShouldFallBackToNonProject(o, resp))
+                                {
+                                    req.IncludeNonProject = true;
+                                    resp = await EngineQueries.SearchAsync(engine, req, ct).ConfigureAwait(true);
+                                    fellBack = true;
+                                }
+                                var rows = SearchEverywhereModel.BuildRows(aq, tab, resp, o, attemptActions);
+                                rows.ShowingNonProjectFallback = fellBack;
+                                rows.Status = SearchEverywhereModel.StatusFor(resp, o, fellBack, engine.LastStatus);
+                                L.Debug("search.engine", null, ("tab", tab.ToString()), ("hits", resp.Hits.Count), ("nonProject", resp.NonProjectHitCount),
+                                        ("engineMs", Math.Round(resp.ElapsedMs, 1)), ("indexReady", resp.IndexReady), ("fallback", fellBack),
+                                        ("level", attempt.Level), ("tolerant", attempt.Tolerant));
+                                first = first ?? rows;
+                                if (SearchEverywhereModel.EngineRowCount(rows) == 0) continue;
+                                SearchEverywhereModel.AddNote(rows, attempt);
+                                set = rows;
+                                level = attempt.Level;
+                                break;
                             }
                         }
                         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -220,23 +261,33 @@ namespace UEToVS.Host.Search
                             L.Warn("search.query.failed", "Engine search failed", ex, ("tab", tab.ToString()), ("len", text.Length));
                             set = SearchEverywhereModel.BuildRows(q, tab, new SearchResponse(), o, actions);
                             set.Status = FeatureStrings.SearchFailed(ex.Message);
-                            return ToResult(set, "failed", query, sw);
+                            return ToResult(set, "failed", query, sw, q, 0);
                         }
-                        set = SearchEverywhereModel.BuildRows(q, tab, resp, o, actions);
-                        set.ShowingNonProjectFallback = fellBack;
-                        set.Status = SearchEverywhereModel.StatusFor(resp, o, fellBack, engine.LastStatus);
-                        L.Debug("search.engine", null, ("tab", tab.ToString()), ("hits", resp.Hits.Count), ("nonProject", resp.NonProjectHitCount),
-                                ("engineMs", Math.Round(resp.ElapsedMs, 1)), ("indexReady", resp.IndexReady), ("fallback", fellBack));
+                        if (set == null)
+                        {
+                            // nothing in any reading: the rows of the input as typed (actions, the status line)
+                            set = first;
+                            level = -1;
+                        }
                     }
+                    SearchEverywhereModel.AddSuggestions(set, tab, o);
                 }
             }
-            return ToResult(set, outcome, query, sw);
+            return ToResult(set, outcome, query, sw, q, level);
         }
 
-        private static PaletteResult<SearchRow> ToResult(SearchRowSet set, string outcome, PaletteQuery query, Stopwatch sw)
+        private List<SearchRow> ActionsFor(SearchQuery q, SearchTab tab) =>
+            tab == SearchTab.All ? ActionRows(q.Pattern, SearchEverywhereModel.AllTabGroupSize + 1)
+            : tab == SearchTab.Actions ? ActionRows(q.Pattern, 200)
+            : null;
+
+        /// <param name="relaxed">Ladder level that produced the rows: 0 = as typed, 1.. = a relaxed reading, -1 = nothing in any reading.</param>
+        private static PaletteResult<SearchRow> ToResult(SearchRowSet set, string outcome, PaletteQuery query, Stopwatch sw, SearchQuery q, int relaxed)
         {
+            // The input text is never logged; its shape says what kind of thing was pasted.
             L.Info("search.query", null, ("tab", query.TabId), ("len", query.Text?.Length ?? 0), ("rows", set.Rows.Count), ("outcome", outcome),
-                   ("ms", Math.Round(sw.Elapsed.TotalMilliseconds, 1)), ("filters", query.ActiveFilters?.ToArray()));
+                   ("ms", Math.Round(sw.Elapsed.TotalMilliseconds, 1)), ("filters", query.ActiveFilters?.ToArray()),
+                   ("shape", q?.Shape), ("hints", q?.ParameterHints.Count ?? 0), ("relaxed", relaxed));
             return new PaletteResult<SearchRow>
             {
                 Items = set.Rows,

@@ -147,6 +147,9 @@ namespace UEToVS.Mcp.Data
                 RequireUe = req.RequireUe,
                 MaxResultsPerCategory = req.MaxResultsPerCategory,
                 RecentPaths = req.RecentPaths,
+                ParameterHints = req.ParameterHints,
+                PreferCallable = req.PreferCallable,
+                Exact = req.Exact,
             };
             var result = (req.IncludeTypes || req.IncludeSymbols || req.IncludeFiles)
                 ? _offline.Use(s => s.Search(copy, ct), new SearchResponse())
