@@ -6,6 +6,28 @@
 - 节内用 `### 新功能`、`### 改进`、`### Bug 修复`、`### 注意` 等小标题，条目写成 `- **短标题** — 说明`。
 - 改了 `src/` 的 PR 必须在最上面加一个新版本节（PR 检查会验证），这样每次合并都会出一个带更新日志的包。
 
+## v0.12.0
+
+### 新功能
+- **复制引用（Ctrl+Shift+Alt+C）** — 把光标处符号的完整名字复制到剪贴板，例如 `AMyActor::BeginPlay`；光标不在符号上时复制“相对路径:行号”（`Source/MyGame/MyActor.cpp:120`）。复制出来的两种写法都能直接粘进全局搜索，也方便贴给同事或 AI
+- **上一个 / 下一个函数（Ctrl+Alt+↑ / Ctrl+Alt+↓）** — 在当前文件的函数之间跳；在函数体里按“上一个”先回到这个函数的开头。不记入后退 / 前进历史
+- **转到父类方法 / 基类（Shift+Alt+U）** — 光标在成员函数里（或在类里的函数声明上）时，跳到最近的基类里被它重写的那个函数，有多个重载时按参数个数挑；不在函数里时跳到基类，多个基类弹列表选。和“转到实现”方向相反
+- **方法层次（Ctrl+Shift+Alt+H）** — 列出这个函数在各级基类里的声明（最远的基类在最上面）、它自己和派生类里的重写，选一个跳过去
+- **当前文件的下一个 / 上一个问题（Alt+F2 / Shift+Alt+F2）** — 在 UEToVS 标出的波浪线之间跳，文件里有错误时只在错误之间跳，没有错误才跳警告，到头后从另一头接着来；状态栏显示“问题 2/5：规则号 + 说明”。第一次按会检查整个文件（平时波浪线只算可见的那几屏），同一份文本只查一次
+- **补全当前语句（Ctrl+Shift+Alt+Enter）** — 补上这一行没关的 `)` `]` 和结尾的分号，行尾有注释时分号加在注释前面；`if` / `for` / `while` / `switch` / `else` / `class` / `struct` 等另起一行补上花括号（UE 的写法），光标放进去，只写了 `if` 时先补 `()`；这一行本来就完整时在下面开一个新行。`UPROPERTY(...)`、`GENERATED_BODY()` 这些不加分号
+- **解除包围（Ctrl+Shift+Alt+U, Shift+1）** — 和“用代码块包围”成对：去掉光标所在的 `if` / `for` / `while` / `switch`、`#if … #endif` 或一对单独的花括号，里面的语句留下并按外层重新缩进。只处理最里面的一层；带 `else` / `catch` / `do-while` / `#else` 的，以及函数体、类、lambda、初始化列表不动，状态栏说明原因。头文件保护（`#ifndef X` + `#define X`）不会被去掉
+- **与剪贴板比较（Ctrl+Shift+Alt+U, Shift+C）** — 在 VS 的比较窗口里对比选中的代码（没选时是整个文件）和剪贴板里的文字，不用再建临时文件
+
+### 改进
+- **全局搜索：`类::成员` 能找到继承来的成员** — 输入 `AMyActor::GetActorLocation`，而这个函数是在 `AActor` 里声明的，以前只能靠“去掉类名再搜”碰运气。现在按原样搜不到时，先在这个类的基类里按成员名找（拼写容错同样适用），结果上面有一行说明“是从基类继承来的”。只在 0 条结果时多查这一次
+- **全局搜索：记住上次选的结果** — 输入同样的文字时，上次打开的那一条排在它那一组的最前面（IDEA 的做法）。每个解决方案记最近 500 个输入，存在 `.vs\UEToVS\Search\picks.txt`；文件里只有输入的哈希值和结果的名字，不保存输入的原文
+- **Rider 键位方案** — 上面这些命令在 Rider 方案下用 IDEA 的原键位：Alt+↑ / Alt+↓、Ctrl+U、Ctrl+Shift+H、F2 / Shift+F2、Ctrl+Shift+Enter、Ctrl+Shift+Del
+
+### 注意
+- 这些命令都是按下时才计算，没有后台任务，不增加索引内容
+- “表达式类型”（IDEA 的 Ctrl+Shift+P）没有做：光标处符号的类型用 VS 的快速信息（Ctrl+K, Ctrl+I）就能看，显示的就是 UEToVS 的内容；要算任意选中表达式的类型得给引擎加新的接口
+- 日志：`search.query` 的 `outcome` 多了 `inherited`，新增 `search.inherited`、`search.picks.loaded`、`nav.functionStep`、`nav.super`、`nav.methodHierarchy`、`nav.problemStep`、`edit.copyReference`、`edit.completeStatement`、`edit.unwrap`、`edit.compareClipboard`
+
 ## v0.11.5
 
 ### 改进

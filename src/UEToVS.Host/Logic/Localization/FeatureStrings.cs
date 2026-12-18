@@ -56,6 +56,7 @@ namespace UEToVS.Host.Logic.Localization
         public static string AssetsEmptyHint => Loc.T("输入资产名称（需要索引完成蓝图扫描）", "Type an asset name (needs the Blueprint scan)");
         public static string RelaxedTo(string shown) => Loc.T("没有完全匹配的结果，显示“" + shown + "”的结果", "No exact match; showing results for \"" + shown + "\"");
         public static string RelaxedTypos => Loc.T("没有完全匹配的结果，显示拼写相近的结果", "No exact match; showing similar spellings");
+        public static string InheritedMembers(string type) => Loc.T("“" + type + "”自己没有声明这个成员，下面是它从基类继承来的", "\"" + type + "\" does not declare this member itself; these are inherited from its base classes");
         public static string SearchInAllTabs => Loc.T("在“全部”里搜索…", "Search in All...");
         public static string ReflectedFilterOn => Loc.T("已打开“仅 UE 反射”，关掉后可能有更多结果", "\"UE reflected only\" is on; turning it off may find more");
         public static string GoToLine(int line) => Loc.T("转到当前文件第 " + line + " 行", "Go to line " + line + " of the current file");

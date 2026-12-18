@@ -34,6 +34,10 @@ tests/                    各模块单元测试（dotnet test）
 | 相关项 | Shift+Alt+R | `Foo_Implementation` / `Foo_Validate`、对应文件、`.generated.h` |
 | 打开所属模块的 Build.cs / 为 #include 添加模块依赖 | Ctrl+Shift+Alt+U, B / Ctrl+Shift+Alt+U, A | 保存 .h/.cpp 时也会自动检查 |
 | 上下文操作 | Shift+Alt+Q | 光标处能做的修复、生成和重构；弹窗宽度随操作名自适应 |
+| 转到父类方法 / 基类、方法层次 | Shift+Alt+U、Ctrl+Shift+Alt+H | 函数里跳到基类中被重写的函数，不在函数里跳到基类；方法层次列出基类声明和派生类重写 |
+| 上一个 / 下一个函数、当前文件的下一个 / 上一个问题 | Ctrl+Alt+↑ / Ctrl+Alt+↓、Alt+F2 / Shift+Alt+F2 | 问题指 UEToVS 标出的波浪线，有错误时只在错误之间跳 |
+| 复制引用、与剪贴板比较 | Ctrl+Shift+Alt+C、Ctrl+Shift+Alt+U, Shift+C | 复制 `AMyActor::BeginPlay` 或“相对路径:行号”；比较用 VS 的比较窗口 |
+| 补全当前语句、解除包围 | Ctrl+Shift+Alt+Enter、Ctrl+Shift+Alt+U, Shift+1 | 补括号、分号、花括号；去掉外层的 `if` / `for` / `#if` 或花括号，保留里面的语句 |
 | 书签 | Ctrl+F2 切换，Ctrl+Shift+F2 列表 | 切换、0–9 数字书签、书签列表（Delete 删除） |
 | 生成工程文件 | Ctrl+Shift+Alt+U, G | 资产（蓝图）搜索结果回车：复制资产路径并在资源管理器里选中 .uasset |
 | 应用 Rider 键位方案 / 恢复 VS 键位 | — | 在 Find Action 中执行；修改前备份到 `%LocalAppData%\UEToVS\keymap-backup.json` |
@@ -47,6 +51,7 @@ tests/                    各模块单元测试（dotnet test）
 - `Index\` 索引
 - `Logs\` 日志：`host-*.log`、`engine-*.log`，JSON Lines，含会话信息、异常堆栈、每 60 秒资源采样、每 5 分钟各操作延迟统计，可直接交给 AI 分析
 - `Navigation\` 导航历史、最近文件、编辑位置、书签
+- `Search\` 全局搜索记住的“这个输入上次选了哪一条”（只存输入的哈希值）
 - `Cache\` 其他缓存
 
 ## 构建

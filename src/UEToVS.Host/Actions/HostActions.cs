@@ -64,6 +64,9 @@ namespace UEToVS.Host.Actions
             Build.BuildFeature.Register(package, registry);
             Editing.EditorFeatureActions.Register(registry); // v0.4.5 编辑体验
             Vcs.VcsActions.Register(registry); // 编辑器内版本信息（Git / Perforce 只读）
+            // ---- v0.12.0 IDEA 便捷功能
+            Navigation.IdeaNavigationFeatures.Register(registry);
+            Editing.IdeaEditingFeatures.Register(registry);
             // ---- v0.4.5 heavy features (whole-project inspection / upgrade assistant)
             Inspection.HeavyFeatureActions.Register(registry, package);
             Unreal.ModuleGraphFeature.Register(registry, package);

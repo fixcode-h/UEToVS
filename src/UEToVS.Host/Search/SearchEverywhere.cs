@@ -134,6 +134,7 @@ namespace UEToVS.Host.Search
                 MaxResultsPerCategory = s?.SearchMaxResultsPerCategory ?? 60,
                 RecentPaths = NavigationService.Instance.State.Recent.Items.Select(e => e.Path).ToList(),
                 ProjectRoot = ProjectRoot(),
+                Picks = SearchPicks.For(_package.SolutionDirectory),
             };
         }
 
@@ -174,9 +175,11 @@ namespace UEToVS.Host.Search
             var q = SearchQuery.Parse(text);
             var selected = SearchEverywhereModel.TabFromId(query.TabId) ?? SearchTab.All;
             var o = Options(query);
+            o.PickKey = SearchPickMemory.QueryKey(q);
             SearchRowSet set;
             string outcome = "ok";
             int level = 0;
+            bool inheritedHit = false;
 
             if (q.IsPrefixCommandListing)
             {
@@ -245,7 +248,15 @@ namespace UEToVS.Host.Search
                                         ("engineMs", Math.Round(resp.ElapsedMs, 1)), ("indexReady", resp.IndexReady), ("fallback", fellBack),
                                         ("level", attempt.Level), ("tolerant", attempt.Tolerant));
                                 first = first ?? rows;
-                                if (SearchEverywhereModel.EngineRowCount(rows) == 0) continue;
+                                if (SearchEverywhereModel.EngineRowCount(rows) == 0)
+                                {
+                                    // "UFoo::Bar" as typed found nothing: Bar may be declared in a base class of UFoo
+                                    var inherited = attempt.Level == 0 ? await InheritedAsync(engine, q, tab, o, actions, ct).ConfigureAwait(true) : null;
+                                    if (inherited == null) continue;
+                                    set = inherited;
+                                    inheritedHit = true;
+                                    break;
+                                }
                                 SearchEverywhereModel.AddNote(rows, attempt);
                                 set = rows;
                                 level = attempt.Level;
@@ -273,7 +284,20 @@ namespace UEToVS.Host.Search
                     SearchEverywhereModel.AddSuggestions(set, tab, o);
                 }
             }
-            return ToResult(set, outcome, query, sw, q, level);
+            return ToResult(set, inheritedHit ? "inherited" : outcome, query, sw, q, level);
+        }
+
+        /// <summary>Members of the type named in "Type::member" that come from its base classes and match; null when there are none.</summary>
+        private static async Task<SearchRowSet> InheritedAsync(EngineClient engine, SearchQuery q, SearchTab tab, SearchOptions o, List<SearchRow> actions, CancellationToken ct)
+        {
+            var request = SearchEverywhereModel.InheritedRequest(q, tab);
+            if (request == null) return null;
+            var members = await engine.GetMembersAsync(request, ct).ConfigureAwait(true);
+            if (!members.Ok) return null;
+            var rows = SearchEverywhereModel.InheritedRows(q, tab, members.Value, o, actions);
+            L.Debug("search.inherited", null, ("members", members.Value.Members.Count), ("rows", SearchEverywhereModel.EngineRowCount(rows)),
+                    ("truncated", members.Value.Truncated), ("ms", Math.Round(members.ElapsedMs, 1)));
+            return SearchEverywhereModel.EngineRowCount(rows) == 0 ? null : rows;
         }
 
         private List<SearchRow> ActionsFor(SearchQuery q, SearchTab tab) =>
@@ -341,9 +365,11 @@ namespace UEToVS.Host.Search
                         return true;
                     }
                 case SearchRowKind.Asset:
+                    Safe.Execute(L, "search.picks.record", () => SearchPicks.Record(_package.SolutionDirectory, SearchPickMemory.QueryKey(SearchQuery.Parse(query?.Text ?? string.Empty)), row));
                     AssetReveal.Reveal(row.Asset);
                     return true;
                 default:
+                    Safe.Execute(L, "search.picks.record", () => SearchPicks.Record(_package.SolutionDirectory, SearchPickMemory.QueryKey(SearchQuery.Parse(query?.Text ?? string.Empty)), row));
                     return Open(row, kind == InvokeKind.OpenInNewTab);
             }
         }
