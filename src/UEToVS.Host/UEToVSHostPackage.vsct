@@ -1357,6 +1357,107 @@
           <LocCanonicalName>UEToVS.ShowModuleGraph</LocCanonicalName>
         </Strings>
       </Button>
+      <!-- ===== v0.12.0 IDEA 便捷功能 (0x01E0-0x01EF): Navigation/IdeaNavigationFeatures.cs, Editing/IdeaEditingFeatures.cs ===== -->
+      <Button guid="guidUEToVSHostCmdSet" id="cmdGoToSuper" priority="0x0060" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpNavigation" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Go to Super Method / Base Class</ButtonText>
+          <CanonicalName>UEToVS.GoToSuper</CanonicalName>
+          <LocCanonicalName>UEToVS.GoToSuper</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdMethodHierarchy" priority="0x0070" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpNavigation" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Method Hierarchy</ButtonText>
+          <CanonicalName>UEToVS.MethodHierarchy</CanonicalName>
+          <LocCanonicalName>UEToVS.MethodHierarchy</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdPreviousFunction" priority="0x0060" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpNavStructure" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Previous Function</ButtonText>
+          <CanonicalName>UEToVS.PreviousFunction</CanonicalName>
+          <LocCanonicalName>UEToVS.PreviousFunction</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdNextFunction" priority="0x0070" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpNavStructure" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Next Function</ButtonText>
+          <CanonicalName>UEToVS.NextFunction</CanonicalName>
+          <LocCanonicalName>UEToVS.NextFunction</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdNextProblem" priority="0x0080" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpNavStructure" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Next Problem in File</ButtonText>
+          <CanonicalName>UEToVS.NextProblem</CanonicalName>
+          <LocCanonicalName>UEToVS.NextProblem</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdPreviousProblem" priority="0x0090" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpNavStructure" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Previous Problem in File</ButtonText>
+          <CanonicalName>UEToVS.PreviousProblem</CanonicalName>
+          <LocCanonicalName>UEToVS.PreviousProblem</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdUnwrap" priority="0x0020" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpGenerateSurround" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Unwrap</ButtonText>
+          <CanonicalName>UEToVS.Unwrap</CanonicalName>
+          <LocCanonicalName>UEToVS.Unwrap</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdCompleteStatement" priority="0x0060" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpEditSelect" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Complete Current Statement</ButtonText>
+          <CanonicalName>UEToVS.CompleteStatement</CanonicalName>
+          <LocCanonicalName>UEToVS.CompleteStatement</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdCopyReference" priority="0x0070" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpEditSelect" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Copy Reference</ButtonText>
+          <CanonicalName>UEToVS.CopyReference</CanonicalName>
+          <LocCanonicalName>UEToVS.CopyReference</LocCanonicalName>
+        </Strings>
+      </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdCompareWithClipboard" priority="0x0080" type="Button">
+        <Parent guid="guidUEToVSHostCmdSet" id="grpEditSelect" />
+        <CommandFlag>TextChanges</CommandFlag>
+        <CommandFlag>DefaultDisabled</CommandFlag>
+        <Strings>
+          <ButtonText>Compare with Clipboard</ButtonText>
+          <CanonicalName>UEToVS.CompareWithClipboard</CanonicalName>
+          <LocCanonicalName>UEToVS.CompareWithClipboard</LocCanonicalName>
+        </Strings>
+      </Button>
     </Buttons>
 
     <Bitmaps>
@@ -1524,6 +1625,17 @@
     <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdCompareWithBase" editor="guidTextEditorFactory" key1="U" mod1="Control Shift Alt" key2="0" />
     <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdSelectionHistory" editor="guidTextEditorFactory" key1="U" mod1="Control Shift Alt" key2="4" />
     <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdFunctionHistory" editor="guidTextEditorFactory" key1="U" mod1="Control Shift Alt" key2="5" />
+    <!-- v0.12.0 IDEA 便捷功能 -->
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdGoToSuper" editor="guidTextEditorFactory" key1="U" mod1="Alt Shift" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdMethodHierarchy" editor="guidTextEditorFactory" key1="H" mod1="Control Shift Alt" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdPreviousFunction" editor="guidTextEditorFactory" key1="VK_UP" mod1="Control Alt" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdNextFunction" editor="guidTextEditorFactory" key1="VK_DOWN" mod1="Control Alt" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdNextProblem" editor="guidTextEditorFactory" key1="VK_F2" mod1="Alt" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdPreviousProblem" editor="guidTextEditorFactory" key1="VK_F2" mod1="Alt Shift" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdUnwrap" editor="guidTextEditorFactory" key1="U" mod1="Control Shift Alt" key2="1" mod2="Shift" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdCompleteStatement" editor="guidTextEditorFactory" key1="VK_RETURN" mod1="Control Shift Alt" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdCopyReference" editor="guidTextEditorFactory" key1="C" mod1="Control Shift Alt" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdCompareWithClipboard" editor="guidTextEditorFactory" key1="U" mod1="Control Shift Alt" key2="C" mod2="Shift" />
   </KeyBindings>
 
   <Symbols>
@@ -1721,6 +1833,17 @@
       <IDSymbol name="cmdCompareWithBase" value="0x01B5" />
       <IDSymbol name="cmdSelectionHistory" value="0x01B6" />
       <IDSymbol name="cmdFunctionHistory" value="0x01B7" />
+      <!-- v0.12.0 IDEA 便捷功能 (0x01E0-0x01EF) -->
+      <IDSymbol name="cmdGoToSuper" value="0x01E3" />
+      <IDSymbol name="cmdMethodHierarchy" value="0x01E4" />
+      <IDSymbol name="cmdPreviousFunction" value="0x01E1" />
+      <IDSymbol name="cmdNextFunction" value="0x01E2" />
+      <IDSymbol name="cmdNextProblem" value="0x01E5" />
+      <IDSymbol name="cmdPreviousProblem" value="0x01E6" />
+      <IDSymbol name="cmdUnwrap" value="0x01E8" />
+      <IDSymbol name="cmdCompleteStatement" value="0x01E7" />
+      <IDSymbol name="cmdCopyReference" value="0x01E0" />
+      <IDSymbol name="cmdCompareWithClipboard" value="0x01E9" />
     </GuidSymbol>
   </Symbols>
 </CommandTable>

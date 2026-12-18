@@ -96,6 +96,12 @@ namespace UEToVS.Host.Logic.Search
 
         /// <summary>Disk check for a pasted absolute path (tests replace it).</summary>
         public Func<string, bool> FileExists { get; set; }
+
+        /// <summary>Results the user opened before (null = no memory): the one opened for this input goes first in its group.</summary>
+        public SearchPickMemory Picks { get; set; }
+
+        /// <summary><see cref="SearchPickMemory.QueryKey"/> of the input as typed (the same for every relaxed reading of it).</summary>
+        public string PickKey { get; set; }
     }
 
     /// <summary>One reading of the input to try; every reading after the first explains itself with <see cref="Note"/>.</summary>
@@ -342,6 +348,14 @@ namespace UEToVS.Host.Logic.Search
                             .Select(h => FromFile(h, q)).ToList();
             var assets = hits.Where(h => h.Category == ResultCategory.Asset && h.Asset != null).Select(FromAsset).ToList();
             ApplyPastedPath(q, o, files, assets);
+            if (o.Picks != null && o.PickKey != null)
+            {
+                // what was opened for this input last time leads its group (and, by its score, the group order of "All")
+                o.Picks.Apply(o.PickKey, types);
+                o.Picks.Apply(o.PickKey, symbols);
+                o.Picks.Apply(o.PickKey, files);
+                o.Picks.Apply(o.PickKey, assets);
+            }
             if (q.AbsolutePath != null) files = files.OrderByDescending(r => r.Score).ToList();
             if (q.AssetPath != null) assets = assets.OrderByDescending(r => r.Score).ToList();
 
@@ -373,6 +387,60 @@ namespace UEToVS.Host.Logic.Search
                 var rows = tab == SearchTab.Types ? types : tab == SearchTab.Symbols ? symbols : tab == SearchTab.Files ? files : assets;
                 set.Rows.AddRange(rows.OrderByDescending(r => r.Score));
             }
+            return set;
+        }
+
+        /// <summary>
+        /// "UMyComponent::GetOwner" found nothing: the member may be declared in a base class. The request for the members
+        /// of the named type including inherited ones, or null when the input is not "Type::member" (or the tab has no symbols).
+        /// </summary>
+        public static MembersRequest InheritedRequest(SearchQuery q, SearchTab tab)
+        {
+            if (q == null || string.IsNullOrEmpty(q.Container) || q.Pattern.Length == 0 || q.LooksLikeFile || q.IsExact) return null;
+            if (tab != SearchTab.All && tab != SearchTab.Symbols) return null;
+            string type = q.Container;
+            int sep = type.LastIndexOf("::", StringComparison.Ordinal);
+            return new MembersRequest
+            {
+                TypeName = sep < 0 ? type : type.Substring(sep + 2),
+                Container = sep < 0 ? null : type.Substring(0, sep),
+                IncludeInherited = true,
+            };
+        }
+
+        /// <summary>
+        /// Rows for the members of <paramref name="members"/> that come from a base class and match the member part of
+        /// <paramref name="q"/> (typo tolerance only when nothing matches without it), under a line that says so. Empty when none.
+        /// </summary>
+        public static SearchRowSet InheritedRows(SearchQuery q, SearchTab tab, MembersResponse members, SearchOptions o, IReadOnlyList<SearchRow> actions)
+        {
+            var hits = new List<SearchHit>();
+            if (q != null && members?.Members != null && members.Type != null)
+            {
+                foreach (bool tolerant in new[] { false, true })
+                {
+                    if (tolerant && (hits.Count > 0 || q.Pattern.Length < TolerantMinLength)) break;
+                    var matcher = new UEToVS.Core.Matching.FuzzyMatcher(q.Pattern, tolerant);
+                    foreach (var m in members.Members)
+                    {
+                        if (m == null || string.IsNullOrEmpty(m.Name) || !UEToVS.Host.Logic.Navigation.ScopeModel.IsInherited(m, members.Type)) continue;
+                        var r = matcher.Match(m.Name);
+                        if (r.Kind == UEToVS.Core.Matching.MatchKind.None) continue;
+                        var marks = new int[r.Ranges.Count * 2];
+                        for (int i = 0; i < r.Ranges.Count; i++)
+                        {
+                            marks[i * 2] = r.Ranges[i].Start;
+                            marks[i * 2 + 1] = r.Ranges[i].Length;
+                        }
+                        hits.Add(new SearchHit { Category = ResultCategory.Symbol, Score = r.Score, Highlights = marks, Symbol = m });
+                    }
+                }
+            }
+            int max = Math.Max(1, o?.MaxResultsPerCategory ?? 60);
+            hits = hits.OrderByDescending(h => h.Score).Take(max).ToList();
+            var set = BuildRows(q, tab, new SearchResponse { Hits = hits, IndexReady = true }, o ?? new SearchOptions(), actions);
+            if (hits.Count > 0)
+                set.Rows.Insert(0, new SearchRow { Kind = SearchRowKind.Hint, Title = FeatureStrings.InheritedMembers(UEToVS.Host.Logic.Navigation.ScopeModel.Qualify(members.Type)) });
             return set;
         }
 

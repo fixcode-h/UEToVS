@@ -50,6 +50,19 @@ namespace UEToVS.Host.Vcs
             VcsService.L.Info("vcs.diff.base", null, ("file", name), ("rev", label));
         }
 
+        /// <summary>两段文字的 diff（“与剪贴板比较”用）：两边都写成临时文件，名字带原扩展名，比较窗口里才有语法着色。</summary>
+        public static async Task ShowTextsAsync(string leftName, string leftText, string rightName, string rightText, string caption, string leftLabel, string rightLabel)
+        {
+            string left = null, right = null;
+            await Task.Run(() =>
+            {
+                left = VcsTempFiles.Write(leftName, leftText);
+                right = VcsTempFiles.Write(rightName, rightText);
+            });
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            Open(left, right, caption, leftLabel, rightLabel, true);
+        }
+
         private static string Label(string name, string rev)
         {
             string ext = Path.GetExtension(name);

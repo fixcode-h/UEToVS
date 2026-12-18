@@ -152,6 +152,17 @@ namespace UEToVS.Host.Logic.Commands
         public const int CompareWithBase = 0x01B5;
         public const int SelectionHistory = 0x01B6;
         public const int FunctionHistory = 0x01B7;
+        // ---- v0.12.0 IDEA 便捷功能 (0x01E0–0x01EF): Navigation/IdeaNavigationFeatures.cs, Editing/IdeaEditingFeatures.cs
+        public const int CopyReference = 0x01E0;
+        public const int PreviousFunction = 0x01E1;
+        public const int NextFunction = 0x01E2;
+        public const int GoToSuper = 0x01E3;
+        public const int MethodHierarchy = 0x01E4;
+        public const int NextProblem = 0x01E5;
+        public const int PreviousProblem = 0x01E6;
+        public const int CompleteStatement = 0x01E7;
+        public const int Unwrap = 0x01E8;
+        public const int CompareWithClipboard = 0x01E9;
 
         // ---- M2 navigation (0x0200–0x02FF): Navigation/NavigationActions.cs
         public const int GoToDefinition = 0x0200;
@@ -279,6 +290,17 @@ namespace UEToVS.Host.Logic.Commands
             public const string VcsCompareWithBase = "uetovs.vcs.compareWithBase";
             public const string VcsSelectionHistory = "uetovs.vcs.selectionHistory";
             public const string VcsFunctionHistory = "uetovs.vcs.functionHistory";
+            // ---- v0.12.0 IDEA 便捷功能
+            public const string CopyReference = "uetovs.edit.copyReference";
+            public const string PreviousFunction = "uetovs.navigation.previousFunction";
+            public const string NextFunction = "uetovs.navigation.nextFunction";
+            public const string GoToSuper = "uetovs.navigation.goToSuper";
+            public const string MethodHierarchy = "uetovs.navigation.methodHierarchy";
+            public const string NextProblem = "uetovs.navigation.nextProblem";
+            public const string PreviousProblem = "uetovs.navigation.previousProblem";
+            public const string CompleteStatement = "uetovs.edit.completeStatement";
+            public const string Unwrap = "uetovs.edit.unwrap";
+            public const string CompareWithClipboard = "uetovs.edit.compareWithClipboard";
         }
 
         private static CommandInfo C(CommandOwner owner, int id, string name, string action, string zh, string en, string group, CommandScope scope,
@@ -328,6 +350,18 @@ namespace UEToVS.Host.Logic.Commands
             // VS: View Call Hierarchy = Ctrl+K, Ctrl+T
             C(M2, CallHierarchy, "CallHierarchy", ActionIds.CallHierarchy, "调用层次", "Call Hierarchy", "navigation", Ed, "Ctrl+Shift+Alt+U, H", "Ctrl+Alt+H", "Ctrl+K, Ctrl+T",
               "查看谁调用了这个函数，以及它又调用了谁", "See who calls this function and what it calls"),
+            C(H, GoToSuper, "GoToSuper", ActionIds.GoToSuper, "转到父类方法 / 基类", "Go to Super Method / Base Class", "navigation", Ed, "Shift+Alt+U", "Ctrl+U", null,
+              "光标在函数里时跳到基类里被它重写的那个函数；不在函数里时跳到基类", "Inside a function, jump to the base-class function it overrides; elsewhere, to the base class"),
+            C(H, MethodHierarchy, "MethodHierarchy", ActionIds.MethodHierarchy, "方法层次", "Method Hierarchy", "navigation", Ed, "Ctrl+Shift+Alt+H", "Ctrl+Shift+H", null,
+              "列出这个函数在基类里的声明和各派生类里的重写，选一个跳过去", "List this function's declarations in base classes and its overrides in derived classes; pick one to jump"),
+            C(H, PreviousFunction, "PreviousFunction", ActionIds.PreviousFunction, "上一个函数", "Previous Function", "navigation", Ed, "Ctrl+Alt+Up Arrow", "Alt+Up Arrow", null,
+              "跳到当前文件里上一个函数的开头", "Jump to the start of the previous function in this file"),
+            C(H, NextFunction, "NextFunction", ActionIds.NextFunction, "下一个函数", "Next Function", "navigation", Ed, "Ctrl+Alt+Down Arrow", "Alt+Down Arrow", null,
+              "跳到当前文件里下一个函数的开头", "Jump to the start of the next function in this file"),
+            C(H, NextProblem, "NextProblem", ActionIds.NextProblem, "当前文件的下一个问题", "Next Problem in File", "navigation", Ed, "Alt+F2", "F2", null,
+              "跳到当前文件里下一处 UEToVS 标出的错误（没有错误时跳警告），状态栏显示说明", "Jump to the next error UEToVS marked in this file (warnings when there is no error) and show its text in the status bar"),
+            C(H, PreviousProblem, "PreviousProblem", ActionIds.PreviousProblem, "当前文件的上一个问题", "Previous Problem in File", "navigation", Ed, "Shift+Alt+F2", "Shift+F2", null,
+              "跳到当前文件里上一处 UEToVS 标出的错误（没有错误时跳警告）", "Jump to the previous error UEToVS marked in this file (warnings when there is no error)"),
             C(M2, TypeHierarchy, "TypeHierarchy", ActionIds.TypeHierarchy, "类型层次", "Type Hierarchy", "navigation", Ed, "Shift+Alt+H", "Ctrl+H", null,
               "查看光标处类的基类和所有子类", "See the base classes and all subclasses of the class at the caret"),
             C(M2, ListMembersInFile, "ListMembersInFile", ActionIds.ListMembersInFile, "当前文件的成员…", "Members of This File...", "navigation", Ed, "Alt+M", null, null,
@@ -398,6 +432,8 @@ namespace UEToVS.Host.Logic.Commands
               "为 Server / Client / NetMulticast 函数生成 _Implementation 和 _Validate", "Generate _Implementation and _Validate for Server / Client / NetMulticast functions"),
             C(H, SurroundWith, "SurroundWith", "uetovs.edit.surroundWith", "用代码块包围…", "Surround With...", "generate", Ed, "Ctrl+Shift+Alt+U, 1", "Ctrl+Alt+J", null,
               "用 if、for、#if WITH_EDITOR 等模板包住选中的代码", "Wrap the selected code in if, for, #if WITH_EDITOR or another template"),
+            C(H, Unwrap, "Unwrap", ActionIds.Unwrap, "解除包围", "Unwrap", "generate", Ed, "Ctrl+Shift+Alt+U, Shift+1", "Ctrl+Shift+Del", null,
+              "去掉光标所在的 if / for / while / switch、#if 或一对花括号，保留里面的语句", "Remove the if / for / while / switch, the #if or the braces around the caret and keep the statements inside"),
 
             // ---- editing
             C(H, ExpandSelection, "ExpandSelection", "uetovs.edit.expandSelection", "扩大选区", "Expand Selection", "editing", Ed, "Shift+Alt+W", null, null,
@@ -414,6 +450,12 @@ namespace UEToVS.Host.Logic.Commands
               "光标在 UPROPERTY / UFUNCTION / UCLASS / USTRUCT 上时，用勾选方式编辑说明符和 meta（带说明和冲突提示）", "With the caret on a UPROPERTY / UFUNCTION / UCLASS / USTRUCT, edit its specifiers and meta by checking boxes (with descriptions and conflict hints)"),
             C(H, TranslateSelection, "TranslateSelection", "uetovs.translate.selection", "翻译选中内容", "Translate Selection", "editing", Gl, "Ctrl+Shift+Alt+U, T", null, null,
               "翻译选中的注释或文字，结果在弹窗里显示", "Translate the selected comment or text and show the result in a popup"),
+            C(H, CompleteStatement, "CompleteStatement", ActionIds.CompleteStatement, "补全当前语句", "Complete Current Statement", "editing", Ed, "Ctrl+Shift+Alt+Enter", "Ctrl+Shift+Enter", null,
+              "补上这一行缺的右括号和分号；if / for / while 等补上花括号并把光标放进去", "Add the closing brackets and the semicolon this line is missing; give if / for / while their braces with the caret inside"),
+            C(H, CopyReference, "CopyReference", ActionIds.CopyReference, "复制引用", "Copy Reference", "editing", Ed, "Ctrl+Shift+Alt+C", "Ctrl+Shift+Alt+C", null,
+              "把光标处符号的完整名字（如 AMyActor::BeginPlay）复制到剪贴板；不在符号上时复制“相对路径:行号”", "Copy the qualified name of the symbol at the caret (AMyActor::BeginPlay); off a symbol, copy \"relative/path:line\""),
+            C(H, CompareWithClipboard, "CompareWithClipboard", ActionIds.CompareWithClipboard, "与剪贴板比较", "Compare with Clipboard", "editing", Ed, "Ctrl+Shift+Alt+U, Shift+C", null, null,
+              "在 VS 的比较窗口里对比选中的代码（没选时是整个文件）和剪贴板里的文字", "Open VS's diff window between the selection (the whole file without one) and the clipboard text"),
 
             // ---- 版本信息（Git / Perforce 只读；VS 自带的提交、分支、追溯不动）
             C(H, ToggleInlineBlame, "ToggleInlineBlame", ActionIds.VcsToggleInlineBlame, "显示 / 隐藏行尾追溯", "Show / Hide Inline Blame", "vcs", Ed, "Ctrl+Shift+Alt+U, J", null, null,
