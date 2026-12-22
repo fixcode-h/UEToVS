@@ -172,9 +172,11 @@ namespace UEToVS.Host.Logic.Tests
         [Fact]
         public void TextTab_RowsAndStatus()
         {
-            var o = new SearchOptions { ProjectRoot = "/p" };
+            // the directory separators of the machine the test runs on, like real paths have
+            string root = Path.Combine(Path.GetTempPath(), "p");
+            var o = new SearchOptions { ProjectRoot = root };
             var resp = new TextSearchResponse { FilesWithHits = 2 };
-            resp.Hits.Add(new TextSearchHit { FilePath = "/p/Source/A.cpp", Origin = ItemOrigin.Project, Line = 11, Column = 9, Length = 4, Preview = "Super::Tick(Dt);", PreviewColumn = 7 });
+            resp.Hits.Add(new TextSearchHit { FilePath = Path.Combine(root, "Source", "A.cpp"), Origin = ItemOrigin.Project, Line = 11, Column = 9, Length = 4, Preview = "Super::Tick(Dt);", PreviewColumn = 7 });
             resp.Hits.Add(new TextSearchHit { FilePath = "/e/Engine/Actor.cpp", Origin = ItemOrigin.Engine, Line = 0, Column = 0, Length = 4, Preview = "Tick", PreviewColumn = 0 });
             var set = TextSearchModel.BuildRows(resp, o);
             Assert.Equal(2, set.Rows.Count);
