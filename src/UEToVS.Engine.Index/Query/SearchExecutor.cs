@@ -230,19 +230,45 @@ namespace UEToVS.Engine.Index.Query
                 ProcessName(si, view, (int)n, counter++);
             }
             if (HasEnoughStrongResults()) return;
-            int a = 0;
-            for (int n = 0; n < seg.NameCount; n++)
+            // v0.13.1: names outside the word-start initials only match weakly (substring, subsequence, typo). A category
+            // whose list is already full of better scores cannot take any of them (TopN.Add would drop each one), so
+            // skip matching its symbols; when that holds for every wanted category the scan is skipped. The floors only
+            // rise while scanning, so checking them once here is safe. Not without IncludeNonProject: the scan then also
+            // counts non-project hits. A one or two letter completion prefix scanned and matched every name of every
+            // segment (~350k names, 60–120 ms on a 1.8M-symbol index).
+            _skipWeakTypes = _req.IncludeNonProject && (!_req.IncludeTypes || _types.FloorScore() > WeakMatchCeiling);
+            _skipWeakSymbols = _req.IncludeNonProject && (!_req.IncludeSymbols || _symbols.FloorScore() > WeakMatchCeiling);
+            try
             {
-                if (a < _scratchA.Count && _scratchA[a] == n)
+                if (_skipWeakTypes && _skipWeakSymbols) return;
+                int a = 0;
+                for (int n = 0; n < seg.NameCount; n++)
                 {
-                    a++;
-                    continue;
+                    if (a < _scratchA.Count && _scratchA[a] == n)
+                    {
+                        a++;
+                        continue;
+                    }
+                    if (IsVisited((uint)n)) continue;
+                    if (CountCapReached()) return;
+                    ProcessName(si, view, n, counter++);
                 }
-                if (IsVisited((uint)n)) continue;
-                if (CountCapReached()) return;
-                ProcessName(si, view, n, counter++);
+            }
+            finally
+            {
+                _skipWeakTypes = _skipWeakSymbols = false;
             }
         }
+
+        /// <summary>
+        /// Best score a name outside the word-start initials can reach: such a name only matches as a substring, subsequence
+        /// or typo (exact, prefix and camel-hump matches start at a word start), at most <see cref="FuzzyMatcher"/>'s substring
+        /// score plus its word-start bonus, plus every bonus <see cref="ProcessName"/> can add (origin, kind, container, UE,
+        /// callable, declaration, recent file).
+        /// </summary>
+        internal const int WeakMatchCeiling = 30000 + 2000 + 3000 + 600 + 1500 + 150 + CallableBonus + 50 + 2000;
+
+        private bool _skipWeakTypes, _skipWeakSymbols;
 
         private void ProcessPrefixRange(int si, SegmentView view, byte[] lowerPrefix, ref int counter)
         {
@@ -357,6 +383,7 @@ namespace UEToVS.Engine.Index.Query
                 if (kind == SymbolKind.Namespace) continue;
                 bool isType = IsTypeKind(kind);
                 if (isType ? !_req.IncludeTypes : !_req.IncludeSymbols) continue;
+                if (isType ? _skipWeakTypes : _skipWeakSymbols) continue;
                 if (_req.RequireUe != UeFlags.None && (r.UeFlags & _req.RequireUe) == 0) continue;
                 if (view.IsDead(r.FileId)) continue;
 
@@ -876,6 +903,19 @@ namespace UEToVS.Engine.Index.Query
                 if (_items.Count >= _n && c.Score <= _minScore) return;
                 _items.Add(c);
                 if (_items.Count > _n * 2) Trim();
+            }
+
+            /// <summary>
+            /// Score a candidate has to beat to stay once the list is full (int.MinValue while it is not): the n-th best so
+            /// far. Read-only, so the list keeps the arrival order that equal scores depend on.
+            /// </summary>
+            public int FloorScore()
+            {
+                if (_items.Count < _n) return int.MinValue;
+                var scores = new int[_items.Count];
+                for (int i = 0; i < scores.Length; i++) scores[i] = _items[i].Score;
+                Array.Sort(scores);
+                return scores[scores.Length - _n];
             }
 
             private void Trim()
