@@ -43,26 +43,40 @@ namespace UEToVS.Engine.IntelliSense
     /// <summary>
     /// Shared, bounded cache of <see cref="TypeMembers"/> keyed by qualified type name. An entry is valid while every
     /// document it was built from is still the cached parse of that file (a save re-parses and invalidates it).
+    /// v0.12.1: an entry whose documents the <see cref="DocumentCache"/> has evicted is dropped as soon as the cache notices
+    /// (its <see cref="DocumentCache.Generation"/> moved), because each <see cref="MemberEntry"/> holds its whole parsed
+    /// document: 256 tables over deep UE hierarchies kept ~3000 parsed headers alive (≈200 MB managed) next to a document
+    /// cache capped at 96. Such an entry could never be a hit again anyway (the file would be re-parsed into a new object).
     /// </summary>
     public sealed class MemberTableCache
     {
         private readonly ConcurrentDictionary<string, TypeMembers> _map = new ConcurrentDictionary<string, TypeMembers>(StringComparer.Ordinal);
         private readonly int _max;
-        private long _hits, _misses;
+        private readonly object _pruneGate = new object();
+        private long _hits, _misses, _pruned;
+        private DocumentCache _prunedFor;
+        private long _prunedGeneration = -1;
 
         public MemberTableCache(int max = 256) => _max = Math.Max(8, max);
 
         public long Hits => Interlocked.Read(ref _hits);
         public long Misses => Interlocked.Read(ref _misses);
+
+        /// <summary>Entries dropped because their documents left the document cache (diagnostics).</summary>
+        public long Pruned => Interlocked.Read(ref _pruned);
+
         public int Count => _map.Count;
 
         internal bool TryGet(string key, DocumentCache docs, out TypeMembers members)
         {
+            PruneEvicted(docs);
             if (_map.TryGetValue(key, out members))
             {
                 foreach (var (path, doc) in members.Sources)
                 {
-                    if (!ReferenceEquals(docs.GetFile(path), doc))
+                    // Peek first: a source the LRU already dropped makes the entry stale, and GetFile would re-parse the
+                    // file only to find out. GetFile then confirms the cached parse is still current (mtime / buffer).
+                    if (docs != null && (!ReferenceEquals(docs.Peek(path), doc) || !ReferenceEquals(docs.GetFile(path), doc)))
                     {
                         _map.TryRemove(key, out _);
                         members = null;
@@ -77,11 +91,39 @@ namespace UEToVS.Engine.IntelliSense
             return false;
         }
 
-        internal void Add(string key, TypeMembers members)
+        internal void Add(string key, TypeMembers members, DocumentCache docs = null)
         {
             if (members.UsesOverlay) return;
+            PruneEvicted(docs);
             if (_map.Count >= _max) _map.Clear();
             _map[key] = members;
+        }
+
+        /// <summary>Drops entries built from a document that is no longer the cached parse of its file. O(entries × sources), only after an eviction.</summary>
+        internal void PruneEvicted(DocumentCache docs)
+        {
+            if (docs == null || _map.IsEmpty) return;
+            long gen = docs.Generation;
+            if (ReferenceEquals(_prunedFor, docs) && Volatile.Read(ref _prunedGeneration) == gen) return;
+            if (!Monitor.TryEnter(_pruneGate)) return; // another request is pruning right now
+            try
+            {
+                foreach (var kv in _map)
+                {
+                    foreach (var (path, doc) in kv.Value.Sources)
+                    {
+                        if (ReferenceEquals(docs.Peek(path), doc)) continue;
+                        if (_map.TryRemove(kv.Key, out _)) Interlocked.Increment(ref _pruned);
+                        break;
+                    }
+                }
+                _prunedFor = docs;
+                Volatile.Write(ref _prunedGeneration, gen);
+            }
+            finally
+            {
+                Monitor.Exit(_pruneGate);
+            }
         }
 
         public void Clear() => _map.Clear();
@@ -254,7 +296,7 @@ namespace UEToVS.Engine.IntelliSense
                 level = next;
             }
             _local[key] = result;
-            MemberCache?.Add(key, result);
+            MemberCache?.Add(key, result, Docs);
             return result;
         }
 

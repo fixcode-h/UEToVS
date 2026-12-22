@@ -48,6 +48,22 @@ namespace UEToVS.Engine.Navigation
         public long Hits => Interlocked.Read(ref _hits);
         public long Misses => Interlocked.Read(ref _misses);
 
+        /// <summary>
+        /// Bumped whenever a document leaves the cache (evicted, replaced by a newer parse, cleared). Caches built on top of
+        /// cached documents (<see cref="UEToVS.Engine.IntelliSense.MemberTableCache"/>) compare it to know when to drop
+        /// entries that still point at documents the LRU already let go: otherwise they keep those parses alive and the
+        /// byte budget here bounds nothing (v0.12.1: thousands of headers were retained through member tables).
+        /// </summary>
+        public long Generation => Interlocked.Read(ref _generation);
+        private long _generation;
+
+        /// <summary>The cached parse of <paramref name="path"/> without checking the file or parsing it; null when not cached.</summary>
+        public DocumentModel Peek(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            lock (_gate) return _map.TryGetValue(path, out var node) ? node.Value.Doc : null;
+        }
+
         private sealed class Entry
         {
             public string Key;
@@ -120,6 +136,7 @@ namespace UEToVS.Engine.Navigation
                     _lru.Remove(old);
                     _bytes -= old.Value.Doc.ApproxBytes;
                     _map.Remove(path);
+                    _generation++;
                 }
                 var node = _lru.AddFirst(new Entry { Key = path, Stamp = stamp, Doc = doc });
                 _map[path] = node;
@@ -130,6 +147,7 @@ namespace UEToVS.Engine.Navigation
                     _lru.RemoveLast();
                     _map.Remove(last.Value.Key);
                     _bytes -= last.Value.Doc.ApproxBytes;
+                    _generation++;
                 }
             }
             return doc;
@@ -142,6 +160,7 @@ namespace UEToVS.Engine.Navigation
                 _map.Clear();
                 _lru.Clear();
                 _bytes = 0;
+                _generation++;
             }
         }
 

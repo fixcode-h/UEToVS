@@ -97,7 +97,14 @@ namespace UEToVS.Engine.Indexing
                 long ticks = fi.LastWriteTimeUtc.Ticks, size = fi.Length;
                 if (old.TryGetValue(path, out var e) && e.LastWriteUtcTicks == ticks && e.Size == size)
                 {
-                    if (objectPath != null) e.ObjectPath = objectPath;
+                    // v0.12.1: one copy of each path per process. The entry (loaded from disk) and the dictionary key would
+                    // otherwise each hold their own copy next to the asset table's, and every refresh stored a freshly built
+                    // object path: with ~1M assets that is several hundred MB of duplicate strings. Only Blueprints and maps
+                    // (searchable) ever show their object path; the others are remembered for change detection only.
+                    if (!string.Equals(e.FilePath, path, StringComparison.Ordinal)) e = Clone(e, path);
+                    else e.FilePath = path;
+                    if (!e.IsSearchable) e.ObjectPath = null;
+                    else if (objectPath != null && !string.Equals(e.ObjectPath, objectPath, StringComparison.Ordinal)) e.ObjectPath = objectPath;
                     next[path] = e;
                 }
                 else toRead.Add((path, objectPath, ticks, size));
@@ -119,8 +126,16 @@ namespace UEToVS.Engine.Indexing
                 ParentClass = info.ParentClass, NativeParentClass = info.NativeParentClass, GeneratedClass = info.GeneratedClass,
             };
             if (e.IsSearchable) e.Names = SortedNames(info.Names);
+            else e.ObjectPath = null; // never shown for assets that are neither Blueprints nor maps (memory)
             return e;
         }
+
+        /// <summary>Same entry under the path spelling of the asset table (case differs only).</summary>
+        private static BlueprintEntry Clone(BlueprintEntry e, string path) => new BlueprintEntry
+        {
+            FilePath = path, ObjectPath = e.ObjectPath, LastWriteUtcTicks = e.LastWriteUtcTicks, Size = e.Size,
+            ParentClass = e.ParentClass, NativeParentClass = e.NativeParentClass, GeneratedClass = e.GeneratedClass, Names = e.Names,
+        };
 
         /// <summary>Identifier-like names only (paths, numbers and "None" never match a C++ member), sorted and distinct.</summary>
         public static string[] SortedNames(IEnumerable<string> names)
@@ -282,6 +297,7 @@ namespace UEToVS.Engine.Indexing
                             ObjectPath = (string)o["o"], ParentClass = (string)o["pc"], NativeParentClass = (string)o["npc"], GeneratedClass = (string)o["gc"],
                         };
                         if (o["n"] is JsonArray names) e.Names = names.Select(n => string.Intern((string)n)).ToArray(); // saved sorted
+                        if (!e.IsSearchable) e.ObjectPath = null; // files written before v0.12.1 have it for every asset
                         if (!string.IsNullOrEmpty(e.FilePath)) next[e.FilePath] = e;
                     }
                 }
