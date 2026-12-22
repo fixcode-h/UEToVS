@@ -208,6 +208,12 @@ namespace UEToVS.Host.Logic.Settings
 
         public bool IndexEngineSource { get; set; } = true;
 
+        /// <summary>v0.13.0: full-text index behind the "Text" tab of Search Everywhere (user decision 2026-12-22: build the index).</summary>
+        public bool TextIndexEnabled { get; set; } = true;
+
+        /// <summary>Engine sources are in the full-text index too (most of its size on disk).</summary>
+        public bool TextIndexIncludeEngine { get; set; } = true;
+
         /// <summary>
         /// Share the engine index between projects. Off (default): the engine index lives in the solution's
         /// .vs\UEToVS\Index; on: in <see cref="EngineIndexPath"/> (empty = %LocalAppData%\UEToVS\EngineIndex\&lt;engine version&gt;).

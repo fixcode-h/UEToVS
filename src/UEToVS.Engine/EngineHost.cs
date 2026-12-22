@@ -47,6 +47,7 @@ namespace UEToVS.Engine
             Scheduler.StateChanged += SyncThrottles;
             L.Info("index.settings.initial", null, ("settings", config.ToString()), ("cores", Environment.ProcessorCount));
             Search = new SearchService(Index);
+            TextSearch = new TextSearchService(Index, System.IO.Path.Combine(Paths.Root, TextSearchService.FolderName), _shutdown.Token); // v0.13.0
             Navigation = new Navigation.NavigationService(Index.Backend, Index.Files, () => Index.Phase == IndexPhase.Ready);
             Navigation.Documents.Buffers = Index.Buffers; // v0.7.5: unsaved editor text of other open files
             IntelliSense = new IntelliSense.IntelliSenseService(Index.Backend, Index.Files, () => Index.Phase == IndexPhase.Ready, Navigation.Documents,
@@ -58,7 +59,7 @@ namespace UEToVS.Engine
             {
                 MemberTables = IntelliSense.MemberTables, // v0.4.5: Introduce Variable types expressions with the IntelliSense member tables
             };
-            Changes = new FileChangeTracker(batch => Index.ApplyChangesAsync(batch, _shutdown.Token));
+            Changes = new FileChangeTracker(ApplyChangesAsync);
             Watchdog = new Watchdog { Context = () => QueueContext() };
             Performance = new PerformanceMonitor();
             // v0.9.0：Lua 归 IntelliJ IDEA 的 EmmyLua 插件，UEToVS 不再建 Lua 索引；旧版留在 .vs/UEToVS/Lua 下的索引文件顺手删掉。
@@ -84,6 +85,16 @@ namespace UEToVS.Engine
         /// <summary>v0.4.5 engine upgrade assistant (deprecated API references).</summary>
         public Deprecation.DeprecationScanService Upgrade { get; }
 
+        /// <summary>v0.13.0 full-text search ("Text" tab).</summary>
+        public TextSearchService TextSearch { get; }
+
+        /// <summary>File changes go to the symbol index first (it classifies new files), then to the full-text index.</summary>
+        private async Task ApplyChangesAsync(ChangeBatch batch)
+        {
+            await Index.ApplyChangesAsync(batch, _shutdown.Token).ConfigureAwait(false);
+            TextSearch.OnChanges(batch);
+        }
+
         /// <summary>The three heavy-feature switches; off cancels a running job and frees the template cache.</summary>
         private void ApplyHeavyFeatureSettings(IndexingSettings settings)
         {
@@ -91,6 +102,7 @@ namespace UEToVS.Engine
             Inspection.Enabled = settings.ProjectInspectionEnabled;
             Upgrade.Enabled = settings.UpgradeAssistantEnabled;
             IntelliSense.ConfigureTemplates(settings.TemplateInstantiationEnabled, settings.TemplateCacheCapacity);
+            TextSearch.Configure(settings.TextIndexEnabled, settings.TextIndexIncludeEngine);
         }
 
         public EngineOptions Options { get; }
@@ -170,7 +182,14 @@ namespace UEToVS.Engine
                 L.Warn("index.rebuild.not_started", "Rebuild requested before indexing started", ("scope", scope.ToString()));
                 return;
             }
+            if (scope == RebuildScope.Text)
+            {
+                TextSearch.RequestSync("rebuild", rebuild: true);
+                return;
+            }
             Index.Rebuild(scope, _shutdown.Token);
+            // "All" also rebuilds the full-text index, once the symbol index is ready again (its sync starts by itself then)
+            if (scope == RebuildScope.All) TextSearch.RequestSync("rebuildAll", rebuild: true);
         }
 
         public Task StartIndexing()
@@ -218,7 +237,7 @@ namespace UEToVS.Engine
             lock (_gate)
             {
                 _watchTracker?.Dispose();
-                _watchTracker = new FileChangeTracker(batch => Index.ApplyChangesAsync(batch, _shutdown.Token));
+                _watchTracker = new FileChangeTracker(ApplyChangesAsync);
                 _watchTracker.Watch(dirs);
                 L.Info("fs.watching", null, ("dirs", dirs.Count), ("recursive", dirs.Count(d => d.Recursive)), ("topLevel", dirs.Count(d => !d.Recursive)),
                     ("watchers", _watchTracker.WatcherCount), ("engine", Options.WatchEngine && !Options.SkipEngine));
@@ -383,6 +402,7 @@ namespace UEToVS.Engine
             Inspection.Dispose();
             Upgrade.Dispose();
             Blueprints.Dispose();
+            TextSearch.Dispose();
             lock (_gate) _watchTracker?.Dispose();
             Changes.Dispose();
             Watchdog.Dispose();

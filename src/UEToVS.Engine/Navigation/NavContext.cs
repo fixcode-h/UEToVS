@@ -24,6 +24,8 @@ namespace UEToVS.Engine.Navigation
         private readonly ConcurrentDictionary<string, TypeEntry> _types = new ConcurrentDictionary<string, TypeEntry>(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, List<TypeEntry>> _derived = new ConcurrentDictionary<string, List<TypeEntry>>(StringComparer.Ordinal);
         private readonly ConcurrentDictionary<string, List<SymbolInfo>> _members = new ConcurrentDictionary<string, List<SymbolInfo>>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, Dictionary<string, List<SymbolInfo>>> _entities =
+            new ConcurrentDictionary<string, Dictionary<string, List<SymbolInfo>>>(StringComparer.Ordinal);
         private readonly string _overlayKey;
         private int _indexQueries;
 
@@ -70,6 +72,33 @@ namespace UEToVS.Engine.Navigation
                 return list;
             });
         }
+
+        /// <summary>
+        /// <see cref="ByName"/> grouped by <see cref="SymbolResolver.EntityKey"/> (list order kept), built once per name and
+        /// request. v0.12.1: Find References resolves every occurrence of the name; for a common member name ("Owner", "Value")
+        /// with 100k declarations each occurrence used to rebuild 100k entity keys (~45 s for one search). Do not mutate.
+        /// </summary>
+        public Dictionary<string, List<SymbolInfo>> EntitiesByName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return new Dictionary<string, List<SymbolInfo>>(StringComparer.Ordinal);
+            return _entities.GetOrAdd(name, n =>
+            {
+                var groups = new Dictionary<string, List<SymbolInfo>>(StringComparer.Ordinal);
+                foreach (var s in ByName(n))
+                {
+                    string key = SymbolResolver.EntityKey(s);
+                    if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<SymbolInfo>(1);
+                    list.Add(s);
+                }
+                return groups;
+            });
+        }
+
+        /// <summary>Declarations named <paramref name="name"/> of the same entity as <paramref name="self"/> (new list, may be mutated).</summary>
+        public List<SymbolInfo> SameEntityByName(string name, SymbolInfo self) =>
+            self != null && EntitiesByName(name).TryGetValue(SymbolResolver.EntityKey(self), out var list)
+                ? new List<SymbolInfo>(list)
+                : new List<SymbolInfo>();
 
         public SymbolInfo ToSymbol(DocumentModel doc, int declIndex)
         {

@@ -222,7 +222,7 @@ namespace UEToVS.Engine.Navigation
             {
                 var self = ctx.ToSymbol(doc, di);
                 r.OnDeclaration = self;
-                r.Candidates = SameEntity(ctx.ByName(word), self);
+                r.Candidates = ctx.SameEntityByName(word, self);
                 if (!r.Candidates.Any(c => SameLocation(c, self))) r.Candidates.Insert(0, self);
                 r.Confidence = ResolutionConfidence.Exact;
                 r.Reason = "declaration";
@@ -385,7 +385,7 @@ namespace UEToVS.Engine.Navigation
                 var t = b != null ? ctx.FindType(b) : null;
                 if (t != null)
                 {
-                    Set(r, Prefer(SameEntity(ctx.ByName(t.Symbol.Name), t.Symbol), true), "super");
+                    Set(r, Prefer(ctx.SameEntityByName(t.Symbol.Name, t.Symbol), true), "super");
                     if (r.Candidates.Count == 0) Set(r, new List<SymbolInfo> { t.Symbol }, "super");
                     return;
                 }

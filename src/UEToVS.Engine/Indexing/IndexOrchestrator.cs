@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -226,13 +227,12 @@ namespace UEToVS.Engine.Indexing
                         if (!await _listed.Task.WaitAsync(ct).ConfigureAwait(false)) return;
                         var ws = Workspace;
                         var roots = ws.ContentRoots.Where(r => r.IsProject || Options.IncludeEngine).ToList();
-                        var found = ScanAssets(roots, "rebuild", ct);
-                        var keep = new HashSet<string>(found.Select(a => a.FilePath), StringComparer.OrdinalIgnoreCase);
+                        var keep = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+                        int found = ScanAssets(roots, "rebuild", ct, path => keep.TryAdd(path, 0));
                         int removed = 0;
                         foreach (var a in Assets.Snapshot())
-                            if (!keep.Contains(a.FilePath) && Assets.Remove(a.FilePath)) removed++;
-                        foreach (var a in found) Assets.Upsert(a);
-                        L.Info("index.assets.rebuilt", null, ("assets", found.Count), ("removed", removed));
+                            if (!keep.ContainsKey(a.FilePath) && Assets.Remove(a.FilePath)) removed++;
+                        L.Info("index.assets.rebuilt", null, ("assets", found), ("removed", removed));
                         RaiseStatus();
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -295,21 +295,28 @@ namespace UEToVS.Engine.Indexing
             lock (_throughput) return _throughput.Select(r => r.ToContract()).OrderByDescending(t => t.Running).ToList();
         }
 
-        /// <summary>Asset scan with the asset thread count (waits while the asset throttle is paused).</summary>
-        private List<AssetItem> ScanAssets(IEnumerable<IndexRoot> roots, string stage, CancellationToken ct)
+        /// <summary>
+        /// Asset scan with the asset thread count (waits while the asset throttle is paused): every asset found goes straight
+        /// into <see cref="Assets"/>, and to <paramref name="onAsset"/> (called concurrently) when given. Returns the count.
+        /// </summary>
+        private int ScanAssets(IEnumerable<IndexRoot> roots, string stage, CancellationToken ct, Action<string> onAsset = null)
         {
             var rootList = roots.ToList();
-            if (rootList.Count == 0) return new List<AssetItem>();
+            if (rootList.Count == 0) return 0;
             using var rec = new ThroughputRecorder("assets." + stage, 0, () => AssetThrottle.Effective, () => AssetThrottle.Configured);
             AddThroughput(rec);
             rec.RecordThrottled(AssetThrottle.WaitForTurn(0, ct));
             long t0 = Stopwatch.GetTimestamp();
-            var assets = AssetLister.List(rootList, Math.Max(1, AssetThrottle.Effective), ct);
+            int count = AssetLister.Walk(rootList, (file, packageDir, root) =>
+            {
+                Assets.Upsert(file, packageDir, root.Origin);
+                onAsset?.Invoke(file);
+            }, Math.Max(1, AssetThrottle.Effective), ct);
             long ticks = Stopwatch.GetTimestamp() - t0;
-            rec.AddTotal(assets.Count);
-            for (int i = 0; i < assets.Count; i++) rec.RecordCacheHit();
+            rec.AddTotal(count);
+            for (int i = 0; i < count; i++) rec.RecordCacheHit();
             rec.RecordWorker(ticks, ticks, 0);
-            return assets;
+            return count;
         }
 
         private async Task RunAsync(WorkspaceOptions options, int run, RebuildParts rebuild, CancellationToken ct)
@@ -363,17 +370,14 @@ namespace UEToVS.Engine.Indexing
                         listed.Add(f);
                     }
                     buildFiles.AddRange(listing.BuildCsFiles);
-                    var assets = ScanAssets(ws.ContentRoots.Where(r => r.IsProject == project), stage, ct);
-                    foreach (var a in assets)
+                    int assets = ScanAssets(ws.ContentRoots.Where(r => r.IsProject == project), stage, ct, path =>
                     {
-                        Assets.Upsert(a);
-                        listedAssets.Add(a.FilePath);
-                    }
+                        lock (listedAssets) listedAssets.Add(path);
+                    });
                     p.Items = listing.Files.Count;
                     p.Add("dirs", listing.Directories);
                     p.Add("cpp", listing.Files.Count(f => f.IsCpp));
-                    p.Add("assets", assets.Count);
-                    assets = null;
+                    p.Add("assets", assets);
                     p.Add("modules", listing.BuildCsFiles.Count);
                     p.Timing.ItemsPerSecond = Rate(listing.Files.Count, listing.ElapsedMs);
                     RaiseStatus();
@@ -1115,7 +1119,7 @@ namespace UEToVS.Engine.Indexing
             }
             int assets = 0;
             if (contentRoots.Count > 0)
-                foreach (var a in ScanAssets(contentRoots, "rescan", ct)) { Assets.Upsert(a); assets++; }
+                assets = ScanAssets(contentRoots, "rescan", ct);
             var c = new Counters();
             var tasks = new List<Task>();
             for (int i = 0; i < changed.Count; i += ChunkSize)

@@ -34,6 +34,19 @@ namespace UEToVS.Engine.Unreal
         public static List<AssetItem> List(IEnumerable<IndexRoot> contentRoots, int maxParallelism = 0, CancellationToken ct = default)
         {
             var bag = new ConcurrentBag<AssetItem>();
+            Walk(contentRoots, (file, packageDir, root) => bag.Add(Create(file, root)), maxParallelism, ct);
+            return bag.OrderBy(a => a.ObjectPath, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>
+        /// Calls <paramref name="onAsset"/> (concurrently, from the walker threads) for every asset under the content roots
+        /// with its package folder ("/Game/Characters", built once per directory and shared by its files). v0.12.1: the
+        /// engine fills its asset table from here without first building (and sorting) a full <see cref="AssetItem"/> list:
+        /// for ~1M assets that list with its object paths was several hundred MB at startup and the sort took seconds.
+        /// </summary>
+        public static int Walk(IEnumerable<IndexRoot> contentRoots, Action<string, string, IndexRoot> onAsset, int maxParallelism = 0, CancellationToken ct = default)
+        {
+            int count = 0;
             var seeds = contentRoots.Where(r => r.Kind == RootKind.Content && Directory.Exists(r.Path)).Select(r => (Dir: r.Path, Root: r)).ToList();
             ParallelDirectoryWalk.Run(seeds, item =>
             {
@@ -41,6 +54,7 @@ namespace UEToVS.Engine.Unreal
                 try { entries = new DirectoryInfo(item.Dir).GetFileSystemInfos(); }
                 catch (Exception) { return Array.Empty<(string, IndexRoot)>(); }
                 List<(string, IndexRoot)> subs = null;
+                string packageDir = null;
                 foreach (var e in entries)
                 {
                     if (e is DirectoryInfo d)
@@ -50,12 +64,22 @@ namespace UEToVS.Engine.Unreal
                     }
                     else if (IsAsset(e.Name))
                     {
-                        bag.Add(Create(e.FullName, item.Root));
+                        string file = e.FullName;
+                        packageDir ??= PackageDir(item.Root.ContentMount, item.Root.Path, Path.GetDirectoryName(file));
+                        onAsset(file, packageDir, item.Root);
+                        Interlocked.Increment(ref count);
                     }
                 }
                 return (IEnumerable<(string, IndexRoot)>)subs ?? Array.Empty<(string, IndexRoot)>();
             }, maxParallelism, ct);
-            return bag.OrderBy(a => a.ObjectPath, StringComparer.OrdinalIgnoreCase).ToList();
+            return count;
+        }
+
+        /// <summary>"/Game/Characters" for the folder Content/Characters mounted at /Game (the object path without "/Name.Name").</summary>
+        public static string PackageDir(string mount, string contentRoot, string directory)
+        {
+            string rel = Path.GetRelativePath(contentRoot, directory).Replace('\\', '/');
+            return (mount ?? "/Game").TrimEnd('/') + (rel == "." ? "" : "/" + rel);
         }
 
         public static AssetItem Create(string file, IndexRoot root)
@@ -75,9 +99,7 @@ namespace UEToVS.Engine.Unreal
         public static string ObjectPath(string mount, string contentRoot, string file)
         {
             string name = Path.GetFileNameWithoutExtension(file);
-            string rel = Path.GetRelativePath(contentRoot, Path.GetDirectoryName(file)).Replace('\\', '/');
-            string package = (mount ?? "/Game").TrimEnd('/') + (rel == "." ? "" : "/" + rel) + "/" + name;
-            return package + "." + name;
+            return PackageDir(mount, contentRoot, Path.GetDirectoryName(file)) + "/" + name + "." + name;
         }
     }
 }

@@ -130,18 +130,90 @@ namespace UEToVS.Host.Logic.Tests
         [Fact]
         public void TabsAreInTheRequestedOrder()
         {
-            Assert.Equal(new[] { SearchTab.All, SearchTab.Types, SearchTab.Symbols, SearchTab.Files, SearchTab.Assets, SearchTab.Actions }, SearchEverywhereModel.Tabs);
+            Assert.Equal(new[] { SearchTab.All, SearchTab.Types, SearchTab.Symbols, SearchTab.Files, SearchTab.Text, SearchTab.Assets, SearchTab.Actions }, SearchEverywhereModel.Tabs);
             Assert.Equal(SearchTab.Files, SearchEverywhereModel.TabFromId(SearchEverywhereModel.TabId(SearchTab.Files)));
         }
 
         [Fact]
-        public void PrefixOverridesTabAndTextMapsToAll()
+        public void PrefixOverridesTab()
         {
             Assert.Equal(SearchTab.Types, SearchEverywhereModel.EffectiveTab(SearchQuery.Parse("/types Actor"), SearchTab.All));
-            Assert.Equal(SearchTab.All, SearchEverywhereModel.EffectiveTab(SearchQuery.Parse("/text foo"), SearchTab.Files));
+            Assert.Equal(SearchTab.Text, SearchEverywhereModel.EffectiveTab(SearchQuery.Parse("/text foo"), SearchTab.Files));
             var prefixes = SearchEverywhereModel.PrefixRows("/t");
             Assert.Contains(prefixes.Rows, r => r.Title == "/types");
-            Assert.DoesNotContain(prefixes.Rows, r => r.Title == "/text");
+            Assert.Contains(prefixes.Rows, r => r.Title == "/text"); // v0.13.0: the Text tab exists
+        }
+
+        // ---- v0.13.0 "Text" tab
+
+        [Fact]
+        public void TextTab_TakesTheInputAsTyped()
+        {
+            // on the Text tab nothing is a name pattern: "a::b(", ":120" and paths are just text
+            foreach (string raw in new[] { "Foo::Bar(", ":120", "Engine/Source", "\"quoted\"", "if (x == 3)" })
+            {
+                Assert.True(TextSearchModel.IsTextQuery(raw, SearchQuery.Parse(raw), SearchTab.Text), raw);
+                Assert.Equal(raw, TextSearchModel.TextOf(raw));
+                Assert.False(TextSearchModel.IsTextQuery(raw, SearchQuery.Parse(raw), SearchTab.All), raw);
+            }
+            Assert.True(TextSearchModel.IsTextQuery("/text  two  spaces ", SearchQuery.Parse("/text  two  spaces "), SearchTab.All));
+            Assert.Equal(" two  spaces ", TextSearchModel.TextOf("/text  two  spaces ")); // blanks are part of the text
+            Assert.Equal(string.Empty, TextSearchModel.TextOf("/text"));
+            Assert.Equal("/textual", TextSearchModel.TextOf("/textual"));
+            // another tab's prefix and the prefix list still work from the Text tab
+            Assert.False(TextSearchModel.IsTextQuery("/types Actor", SearchQuery.Parse("/types Actor"), SearchTab.Text));
+            Assert.False(TextSearchModel.IsTextQuery("/", SearchQuery.Parse("/"), SearchTab.Text));
+
+            var req = TextSearchModel.BuildRequest("abc", new SearchOptions { IncludeNonProject = true, MaxResultsPerCategory = 77 }, matchCase: true, wholeWord: false);
+            Assert.True(req.MatchCase && req.IncludeNonProject && !req.WholeWord);
+            Assert.Equal(77, req.MaxResults);
+        }
+
+        [Fact]
+        public void TextTab_RowsAndStatus()
+        {
+            // the directory separators of the machine the test runs on, like real paths have
+            string root = Path.Combine(Path.GetTempPath(), "p");
+            var o = new SearchOptions { ProjectRoot = root };
+            var resp = new TextSearchResponse { FilesWithHits = 2 };
+            resp.Hits.Add(new TextSearchHit { FilePath = Path.Combine(root, "Source", "A.cpp"), Origin = ItemOrigin.Project, Line = 11, Column = 9, Length = 4, Preview = "Super::Tick(Dt);", PreviewColumn = 7 });
+            resp.Hits.Add(new TextSearchHit { FilePath = "/e/Engine/Actor.cpp", Origin = ItemOrigin.Engine, Line = 0, Column = 0, Length = 4, Preview = "Tick", PreviewColumn = 0 });
+            var set = TextSearchModel.BuildRows(resp, o);
+            Assert.Equal(2, set.Rows.Count);
+            var row = set.Rows[0];
+            Assert.Equal(SearchRowKind.Text, row.Kind);
+            Assert.Equal("Super::Tick(Dt);", row.Title);
+            Assert.Equal(new[] { 7, 4 }, row.Highlights);
+            Assert.Equal("A.cpp:12", row.Right);
+            Assert.Equal("Source", row.Detail);
+            Assert.Equal(11, row.Line);
+            Assert.Equal(9, row.Column);
+            Assert.Equal(4, row.MatchLength);
+            Assert.False(row.IsNonProject);
+            Assert.True(set.Rows[1].IsNonProject);
+            Assert.Equal(2, set.TabCounts[SearchEverywhereModel.TabId(SearchTab.Text)]);
+            Assert.Equal(1, SearchEverywhereModel.EngineRowCount(set) + 1); // text rows are not name matches
+
+            Assert.Equal(FeatureStrings.TextSummary(2, 2), TextSearchModel.StatusFor(resp, o, false));
+            resp.Truncated = true;
+            resp.NonProjectCandidates = 12;
+            string status = TextSearchModel.StatusFor(resp, o, false);
+            Assert.Contains(FeatureStrings.TextTruncated(2), status);
+            Assert.Contains(FeatureStrings.TextMoreNonProject(12), status);
+            Assert.Contains(FeatureStrings.TextIndexBuilding(3, 9), TextSearchModel.StatusFor(new TextSearchResponse { State = TextIndexState.Building, FilesDone = 3, FilesTotal = 9 }, o, false));
+            Assert.Equal(FeatureStrings.TextIndexDisabled, TextSearchModel.StatusFor(new TextSearchResponse { State = TextIndexState.Disabled }, o, false));
+            Assert.Equal(FeatureStrings.TextTooShort, TextSearchModel.StatusFor(new TextSearchResponse { TooShort = true }, o, false));
+
+            var nothingInProject = new TextSearchResponse { NonProjectCandidates = 4 };
+            Assert.True(TextSearchModel.ShouldFallBackToNonProject(o, nothingInProject));
+            Assert.False(TextSearchModel.ShouldFallBackToNonProject(new SearchOptions { IncludeNonProject = true }, nothingInProject));
+            Assert.False(TextSearchModel.ShouldFallBackToNonProject(o, resp));
+
+            // nothing by name: the other tabs offer the Text tab
+            var empty = new SearchRowSet();
+            SearchEverywhereModel.AddSuggestions(empty, SearchTab.Symbols, o);
+            Assert.Contains(empty.Rows, r => r.TargetTab == SearchTab.Text);
+            Assert.Empty(SearchEverywhereModel.EmptyRows(SearchTab.Text, new SearchOptions { RecentPaths = new[] { "/x/a.h" } }, _ => true).Rows);
         }
 
         [Fact]
@@ -232,7 +304,7 @@ namespace UEToVS.Host.Logic.Tests
             Assert.Equal(SearchTab.All, set.Rows[1].TargetTab);
             var all = new SearchRowSet();
             SearchEverywhereModel.AddSuggestions(all, SearchTab.All, new SearchOptions());
-            Assert.Empty(all.Rows);
+            Assert.Equal(SearchTab.Text, Assert.Single(all.Rows).TargetTab); // v0.13.0: no name matches, the text may still occur in the code
         }
 
         [Fact]

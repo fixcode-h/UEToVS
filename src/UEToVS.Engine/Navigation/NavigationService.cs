@@ -405,6 +405,26 @@ namespace UEToVS.Engine.Navigation
         }
 
         /// <summary>Identifier tokens named <paramref name="name"/> in a document that resolve to one of <paramref name="targetKeys"/>.</summary>
+        /// <summary>
+        /// Whether a candidate is one of the searched entities. A name-only resolution hands back every declaration of the
+        /// name (the memoised <see cref="NavContext.ByName"/> list, 100k+ for common member names): look the keys up in the
+        /// per-request grouping instead of building an entity key per candidate and occurrence.
+        /// </summary>
+        private static bool MatchesTarget(NavContext ctx, string name, List<SymbolInfo> candidates, HashSet<string> targetKeys)
+        {
+            if (candidates.Count == 0 || targetKeys.Count == 0) return false;
+            if (candidates.Count > 32 && ReferenceEquals(candidates, ctx.ByName(name)))
+            {
+                var groups = ctx.EntitiesByName(name);
+                foreach (var k in targetKeys)
+                    if (groups.ContainsKey(k)) return true;
+                return false;
+            }
+            foreach (var c in candidates)
+                if (targetKeys.Contains(SymbolResolver.EntityKey(c))) return true;
+            return false;
+        }
+
         private IEnumerable<ReferenceHit> ScanDocument(NavContext ctx, DocumentModel doc, string name, HashSet<string> targetKeys, LocalVariable local,
             bool includeDeclarations, CancellationToken ct, SymbolInfo typeTarget = null)
         {
@@ -424,7 +444,7 @@ namespace UEToVS.Engine.Navigation
                 else
                 {
                     if (r.Local != null) continue;
-                    bool match = r.Candidates.Any(c => targetKeys.Contains(SymbolResolver.EntityKey(c)));
+                    bool match = MatchesTarget(ctx, name, r.Candidates, targetKeys);
                     if (!match && typeTarget != null)
                     {
                         // a type's constructors / destructor count as references to the type

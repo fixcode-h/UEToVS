@@ -47,6 +47,7 @@ namespace UEToVS.Host.Logic.Settings
             public const string RebuildProjectIndex = "settings.indexing.rebuildProject";
             public const string RebuildEngineIndex = "settings.indexing.rebuildEngine";
             public const string RebuildBlueprintIndex = "settings.indexing.rebuildBlueprint";
+            public const string RebuildTextIndex = "settings.indexing.rebuildText";
             /// <summary>Index status card "重建" after a failure: C++ (project + engine) and Blueprint indexes.</summary>
             public const string RebuildAllIndexes = "settings.indexing.rebuildAll";
             public const string ToggleIntelliSense = "settings.intelliSense.toggle";
@@ -272,6 +273,14 @@ namespace UEToVS.Host.Logic.Settings
                 "false", gEi, gEiEn));
             list.Add(D(Indexing, "indexing.engineIndexPath", SettingKind.Path, "共享引擎索引位置", "Shared engine index location",
                 "仅在共享时使用；留空 = %LocalAppData%\\UEToVS\\EngineIndex\\<引擎版本>。", "Used only when sharing; empty = %LocalAppData%\\UEToVS\\EngineIndex\\<engine version>.", "", gEi, gEiEn));
+            const string gTx = "全文索引", gTxEn = "Full-text index";
+            list.Add(D(Indexing, "indexing.textIndex", SettingKind.Bool, "建立全文索引", "Build the full-text index",
+                "全局搜索的“文本”页用它在全部源码里找文字（调用处、注释、字符串）。符号索引就绪后在后台建，线程数、暂停和编译期间的策略跟 C++ 索引一致；磁盘占用约为源码体积的一成多，读取走内存映射。关闭后删除这份索引，“文本”页不可用。",
+                "The Text tab of Search Everywhere uses it to find text (call sites, comments, strings) in all sources. Built in the background after the symbol index, with the same threads, pause and build policy; takes a bit over a tenth of the source size on disk and is read through a memory mapping. Off deletes it and the Text tab stops working.",
+                "true", gTx, gTxEn));
+            list.Add(D(Indexing, "indexing.textIndexEngine", SettingKind.Bool, "全文索引包含引擎源码", "Engine sources in the full-text index",
+                "关闭后只索引项目和项目插件，索引小得多、建得快，“文本”页搜不到引擎里的内容。", "Off: only the project and its plugins are indexed. Much smaller and faster to build; the Text tab no longer finds engine code.",
+                "true", gTx, gTxEn));
             const string gRb = "重建", gRbEn = "Rebuild";
             list.Add(A(Indexing, "indexing.rebuildProject", WindowActions.RebuildProjectIndex, "重建项目索引", "Rebuild project index",
                 "丢弃项目（游戏/插件）C++ 索引并在后台重新解析。", "Drops the project (game / plugin) C++ index and re-parses it in the background.", gRb, gRbEn));
@@ -279,6 +288,8 @@ namespace UEToVS.Host.Logic.Settings
                 "丢弃 Unreal Engine 源码索引并重新解析（共享时会影响使用同一引擎的其他项目）。", "Drops the Unreal Engine source index and re-parses it (shared with other projects on the same engine when sharing is on).", gRb, gRbEn));
             list.Add(A(Indexing, "indexing.rebuildBlueprint", WindowActions.RebuildBlueprintIndex, "重建蓝图索引", "Rebuild Blueprint index",
                 "丢弃蓝图/资产索引并重新扫描。", "Drops the Blueprint / asset index and re-scans.", gRb, gRbEn));
+            list.Add(A(Indexing, "indexing.rebuildText", WindowActions.RebuildTextIndex, "重建全文索引", "Rebuild full-text index",
+                "丢弃全文索引并在后台重新建立。", "Drops the full-text index and builds it again in the background.", gRb, gRbEn));
 
             // ================= 导航（M2 编辑器 + M1 历史 / 搜索）
             const string gNav = "编辑器", gNavEn = "Editor";
@@ -518,6 +529,7 @@ namespace UEToVS.Host.Logic.Settings
             ["indexing.rebuildProject"] = ("重建", "Rebuild"),
             ["indexing.rebuildEngine"] = ("重建", "Rebuild"),
             ["indexing.rebuildBlueprint"] = ("重建", "Rebuild"),
+            ["indexing.rebuildText"] = ("重建", "Rebuild"),
             ["coloring.importVa"] = ("导入…", "Import…"),
             ["coloring.reset"] = ("恢复", "Reset"),
             ["log.openFolder"] = ("打开", "Open"),
@@ -570,6 +582,8 @@ namespace UEToVS.Host.Logic.Settings
                     ["indexing.blueprintThreads"] = I(s.BlueprintIndexThreads),
                     ["indexing.duringBuild"] = s.IndexDuringBuild.ToString(),
                     ["indexing.includeEngine"] = B(s.IndexEngineSource),
+                    ["indexing.textIndex"] = B(s.TextIndexEnabled),
+                    ["indexing.textIndexEngine"] = B(s.TextIndexIncludeEngine),
                     ["indexing.engineIndexPath"] = s.EngineIndexPath ?? "",
                     ["indexing.shareEngineIndex"] = B(s.ShareEngineIndex),
                     ["nav.ctrlClick"] = B(s.CtrlClickNavigation),
@@ -644,6 +658,8 @@ namespace UEToVS.Host.Logic.Settings
                 UpgradeAssistantEnabled = s.UpgradeAssistantEnabled,
                 TemplateInstantiationEnabled = s.TemplateInstantiationEnabled,
                 TemplateCacheCapacity = Math.Max(0, s.TemplateCacheCapacity),
+                TextIndexEnabled = s.TextIndexEnabled,
+                TextIndexIncludeEngine = s.TextIndexIncludeEngine,
             };
 
             /// <summary>
@@ -688,6 +704,8 @@ namespace UEToVS.Host.Logic.Settings
                         case "indexing.blueprintThreads": s.BlueprintIndexThreads = PI(v, 0); break;
                         case "indexing.duringBuild": s.IndexDuringBuild = PE(v, IndexDuringBuild.SingleThread); break;
                         case "indexing.includeEngine": s.IndexEngineSource = PB(v); break;
+                        case "indexing.textIndex": s.TextIndexEnabled = PB(v); break;
+                        case "indexing.textIndexEngine": s.TextIndexIncludeEngine = PB(v); break;
                         case "indexing.engineIndexPath": s.EngineIndexPath = v; break;
                         case "indexing.shareEngineIndex": s.ShareEngineIndex = PB(v); break;
                         case "nav.ctrlClick": s.CtrlClickNavigation = PB(v); break;

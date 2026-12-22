@@ -14,6 +14,13 @@ namespace UEToVS.Host.Search
     /// </summary>
     internal static class EngineQueries
     {
+        /// <summary>v0.13.0 "Text" tab: lines that contain a literal text.</summary>
+        public static Task<TextSearchResponse> SearchTextAsync(EngineClient engine, TextSearchRequest request, CancellationToken ct)
+        {
+            if (engine == null) throw new ArgumentNullException(nameof(engine));
+            return engine.InvokeAsync("searchText", (s, c) => s.SearchTextAsync(request, c), ct, TimeSpan.FromSeconds(15), 300);
+        }
+
         /// <summary>Search Everywhere query (budget 100 ms). Throws when the engine is unavailable (caller shows status).</summary>
         public static Task<SearchResponse> SearchAsync(EngineClient engine, SearchRequest request, CancellationToken ct)
         {

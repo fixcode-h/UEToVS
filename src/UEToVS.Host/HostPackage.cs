@@ -612,7 +612,8 @@ namespace UEToVS.Host
                 old.IndexDuringBuild != now.IndexDuringBuild || old.IndexEngineSource != now.IndexEngineSource ||
                 // ---- v0.4.5 heavy features: switches (off cancels a running job in the engine) and the template cache
                 old.ProjectInspectionEnabled != now.ProjectInspectionEnabled || old.UpgradeAssistantEnabled != now.UpgradeAssistantEnabled ||
-                old.TemplateInstantiationEnabled != now.TemplateInstantiationEnabled || old.TemplateCacheCapacity != now.TemplateCacheCapacity)
+                old.TemplateInstantiationEnabled != now.TemplateInstantiationEnabled || old.TemplateCacheCapacity != now.TemplateCacheCapacity ||
+                old.TextIndexEnabled != now.TextIndexEnabled || old.TextIndexIncludeEngine != now.TextIndexIncludeEngine)
                 PushIndexingSettings(_engine, "settingsChanged");
             if (old.PerformanceSampleSeconds != now.PerformanceSampleSeconds)
                 Performance.Interval = TimeSpan.FromSeconds(Math.Max(1, now.PerformanceSampleSeconds));

@@ -154,6 +154,16 @@ namespace UEToVS.Engine.Indexing
             Interlocked.Increment(ref _version);
         }
 
+        /// <summary>Adds or replaces an asset from the directory walk (<see cref="AssetLister.Walk"/>): no <see cref="AssetItem"/> in between.</summary>
+        public void Upsert(string filePath, string packageDir, ItemOrigin origin)
+        {
+            if (string.IsNullOrEmpty(filePath)) return;
+            string dir = packageDir == null ? null : _dirs.GetOrAdd(packageDir, packageDir);
+            bool isMap = filePath.EndsWith(".umap", StringComparison.OrdinalIgnoreCase);
+            _assets[filePath] = new AssetEntry(filePath, Path.GetFileNameWithoutExtension(filePath), dir, origin, isMap);
+            Interlocked.Increment(ref _version);
+        }
+
         public bool Remove(string path)
         {
             bool r = _assets.TryRemove(path, out _);

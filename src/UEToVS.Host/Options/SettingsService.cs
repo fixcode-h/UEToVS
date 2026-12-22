@@ -139,6 +139,8 @@ namespace UEToVS.Host.Options
                 ["blueprintIndexThreads"] = s.BlueprintIndexThreads,
                 ["indexDuringBuild"] = s.IndexDuringBuild.ToString(),
                 ["indexEngineSource"] = s.IndexEngineSource,
+                ["textIndexEnabled"] = s.TextIndexEnabled,
+                ["textIndexIncludeEngine"] = s.TextIndexIncludeEngine,
                 ["engineIndexPath"] = s.EngineIndexPath ?? "",
                 ["shareEngineIndex"] = s.ShareEngineIndex,
                 ["showToolbar"] = s.ShowToolbar,

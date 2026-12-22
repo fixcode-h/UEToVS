@@ -84,10 +84,11 @@ namespace UEToVS.Engine.Indexing
         private void Refresh(CancellationToken ct)
         {
             int version = _index.Assets.Version;
+            // streamed: the object path of each asset is built only while the index looks at it (not ~1M at once)
+            int assetCount = 0;
             var assets = _index.Assets.Snapshot()
                 .Where(a => a.Origin == ItemOrigin.Project || a.Origin == ItemOrigin.ProjectPlugin)
-                .Select(a => (a.FilePath, ObjectPath(a)))
-                .ToList();
+                .Select(a => { assetCount++; return (a.FilePath, ObjectPath(a)); });
             var sw = Stopwatch.StartNew();
             int read = Index.Refresh(assets, ct, maxParallelism: 2);
             Volatile.Write(ref _refreshedVersion, version);
@@ -96,7 +97,7 @@ namespace UEToVS.Engine.Indexing
                 try { Index.Save(_file); }
                 catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { L.Warn("blueprints.save.failed", "Saving the Blueprint index failed", ex, ("file", _file)); }
             }
-            L.Info("blueprints.refreshed", null, ("assets", assets.Count), ("read", read), ("blueprints", Index.SearchableCount), ("ms", sw.ElapsedMilliseconds));
+            L.Info("blueprints.refreshed", null, ("assets", assetCount), ("read", read), ("blueprints", Index.SearchableCount), ("ms", sw.ElapsedMilliseconds));
         }
 
         private static string ObjectPath(AssetEntry a) =>

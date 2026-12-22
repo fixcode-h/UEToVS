@@ -88,6 +88,8 @@ namespace UEToVS.Host.Settings
                     return await RebuildAsync(engine, EngineClient.ScopeEngine);
                 case HostSettingsSchema.WindowActions.RebuildBlueprintIndex:
                     return await RebuildAsync(engine, RebuildScope.Assets);
+                case HostSettingsSchema.WindowActions.RebuildTextIndex:
+                    return await RebuildAsync(engine, RebuildScope.Text);
                 case HostSettingsSchema.WindowActions.RebuildAllIndexes:
                     return await RebuildAsync(engine, RebuildScope.All);
                 case HostSettingsSchema.WindowActions.CheckForUpdates:

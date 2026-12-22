@@ -35,6 +35,8 @@ namespace UEToVS.Host.Search
         private static readonly Logger L = Log.For("Search");
         public const string FilterNonProject = "nonProject";
         public const string FilterReflected = "reflected";
+        public const string FilterMatchCase = "matchCase";
+        public const string FilterWholeWord = "wholeWord";
 
         private readonly HostPackage _package;
         private SearchEverywhereSource _source;
@@ -104,17 +106,20 @@ namespace UEToVS.Host.Search
             Tabs = SearchEverywhereModel.Tabs.Select(t =>
             {
                 var tab = t;
-                return new PaletteTab(SearchEverywhereModel.TabId(tab), () => SearchEverywhereModel.TabTitle(tab), tab == SearchTab.Actions ? 0 : 40)
+                return new PaletteTab(SearchEverywhereModel.TabId(tab), () => SearchEverywhereModel.TabTitle(tab), tab == SearchTab.Actions ? 0 : tab == SearchTab.Text ? 150 : 40)
                 {
                     SupportsPreview = tab != SearchTab.Actions && tab != SearchTab.Assets,
                     Placeholder = () => FeatureStrings.SearchPlaceholder,
-                    EmptyHint = () => tab == SearchTab.Assets ? FeatureStrings.AssetsEmptyHint : FeatureStrings.SearchEmptyHint,
+                    EmptyHint = () => tab == SearchTab.Assets ? FeatureStrings.AssetsEmptyHint : tab == SearchTab.Text ? FeatureStrings.TextEmptyHint : FeatureStrings.SearchEmptyHint,
                 };
             }).ToList();
             Filters = new[]
             {
                 new PaletteFilter(SearchEverywhere.FilterNonProject, () => FeatureStrings.FilterNonProject) { Shortcut = "Shift, Shift" },
                 new PaletteFilter(SearchEverywhere.FilterReflected, () => FeatureStrings.FilterReflected),
+                // v0.13.0: only the Text tab reads these two
+                new PaletteFilter(SearchEverywhere.FilterMatchCase, () => FeatureStrings.FilterMatchCase),
+                new PaletteFilter(SearchEverywhere.FilterWholeWord, () => FeatureStrings.FilterWholeWord),
             };
         }
 
@@ -181,7 +186,11 @@ namespace UEToVS.Host.Search
             int level = 0;
             bool inheritedHit = false;
 
-            if (q.IsPrefixCommandListing)
+            if (TextSearchModel.IsTextQuery(text, q, selected))
+            {
+                return await QueryTextAsync(query, text, o, sw, ct).ConfigureAwait(true);
+            }
+            else if (q.IsPrefixCommandListing)
             {
                 set = SearchEverywhereModel.PrefixRows(text);
                 outcome = "prefix";
@@ -291,6 +300,57 @@ namespace UEToVS.Host.Search
             return ToResult(set, inheritedHit ? "inherited" : outcome, query, sw, q, level);
         }
 
+        /// <summary>v0.13.0 "Text" tab: the input as typed, looked for literally in the indexed sources.</summary>
+        private async Task<PaletteResult<SearchRow>> QueryTextAsync(PaletteQuery query, string raw, SearchOptions o, Stopwatch sw, CancellationToken ct)
+        {
+            string text = TextSearchModel.TextOf(raw);
+            SearchRowSet set;
+            string outcome = "text";
+            var engine = _package.Engine;
+            if (text.Length == 0)
+            {
+                set = new SearchRowSet();
+                outcome = "text.empty";
+            }
+            else if (engine == null || !engine.IsConnected)
+            {
+                set = new SearchRowSet { Status = FeatureStrings.EngineNotReady };
+                outcome = "noEngine";
+            }
+            else
+            {
+                try
+                {
+                    var req = TextSearchModel.BuildRequest(text, o, query.IsFilterOn(SearchEverywhere.FilterMatchCase), query.IsFilterOn(SearchEverywhere.FilterWholeWord));
+                    var resp = await EngineQueries.SearchTextAsync(engine, req, ct).ConfigureAwait(true);
+                    bool fellBack = false;
+                    if (TextSearchModel.ShouldFallBackToNonProject(o, resp))
+                    {
+                        req.IncludeNonProject = true;
+                        resp = await EngineQueries.SearchTextAsync(engine, req, ct).ConfigureAwait(true);
+                        fellBack = true;
+                    }
+                    set = TextSearchModel.BuildRows(resp, o);
+                    set.ShowingNonProjectFallback = fellBack;
+                    set.Status = TextSearchModel.StatusFor(resp, o, fellBack);
+                    L.Debug("search.text", null, ("len", text.Length), ("hits", resp.Hits.Count), ("files", resp.FilesWithHits), ("truncated", resp.Truncated),
+                            ("nonProjectCandidates", resp.NonProjectCandidates), ("state", resp.State.ToString()), ("fallback", fellBack),
+                            ("engineMs", Math.Round(resp.ElapsedMs, 1)));
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is EngineUnavailableException || ex is TimeoutException || ex is StreamJsonRpc.RemoteInvocationException)
+                {
+                    L.Warn("search.text.failed", "Engine text search failed", ex, ("len", text.Length));
+                    set = new SearchRowSet { Status = FeatureStrings.SearchFailed(ex.Message) };
+                    outcome = "failed";
+                }
+            }
+            return ToResult(set, outcome, query, sw, null, 0);
+        }
+
         /// <summary>Members of the type named in "Type::member" that come from its base classes and match; null when there are none.</summary>
         private static async Task<SearchRowSet> InheritedAsync(EngineClient engine, SearchQuery q, SearchTab tab, SearchOptions o, List<SearchRow> actions, CancellationToken ct)
         {
@@ -333,7 +393,7 @@ namespace UEToVS.Host.Search
                 FilePath = row.FilePath,
                 Line = Math.Max(0, row.Line) + 1,
                 Column = row.Line >= 0 ? row.Column : 0,
-                Length = row.Symbol?.Name != null && row.Line >= 0 ? row.Symbol.Name.Length : 0,
+                Length = row.Kind == SearchRowKind.Text ? row.MatchLength : row.Symbol?.Name != null && row.Line >= 0 ? row.Symbol.Name.Length : 0,
             };
         }
 
@@ -372,6 +432,8 @@ namespace UEToVS.Host.Search
                     Safe.Execute(L, "search.picks.record", () => SearchPicks.Record(_package.SolutionDirectory, SearchPickMemory.QueryKey(SearchQuery.Parse(query?.Text ?? string.Empty)), row));
                     AssetReveal.Reveal(row.Asset);
                     return true;
+                case SearchRowKind.Text:
+                    return Open(row, kind == InvokeKind.OpenInNewTab); // a line, not a named thing: nothing to remember for the input
                 default:
                     Safe.Execute(L, "search.picks.record", () => SearchPicks.Record(_package.SolutionDirectory, SearchPickMemory.QueryKey(SearchQuery.Parse(query?.Text ?? string.Empty)), row));
                     return Open(row, kind == InvokeKind.OpenInNewTab);
