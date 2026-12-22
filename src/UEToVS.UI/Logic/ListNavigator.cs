@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace UEToVS.UI.Logic
 {
@@ -87,7 +87,14 @@ namespace UEToVS.UI.Logic
             ScrollOffsetRows = Clamp(offsetRows, 0, MaxScrollOffset);
         }
 
-        public void ScrollBy(double rows) => ScrollTo(ScrollOffsetRows + rows);
+        /// <summary>Scrolls by <paramref name="rows"/>; false when already at that edge (nothing moved), so the
+        /// caller can let the wheel bubble to an outer scroller instead of swallowing it.</summary>
+        public bool ScrollBy(double rows)
+        {
+            double before = ScrollOffsetRows;
+            ScrollTo(ScrollOffsetRows + rows);
+            return Math.Abs(ScrollOffsetRows - before) > 1e-6;
+        }
 
         /// <summary>Selects <paramref name="index"/> (ignored if not selectable) and scrolls it into view.</summary>
         public bool Select(int index)
