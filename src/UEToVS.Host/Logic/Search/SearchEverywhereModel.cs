@@ -84,7 +84,7 @@ namespace UEToVS.Host.Logic.Search
         /// <summary>Types: only UCLASS/USTRUCT/UENUM/UINTERFACE; symbols: only UFUNCTION/UPROPERTY.</summary>
         public bool OnlyReflected { get; set; }
 
-        public int MaxResultsPerCategory { get; set; } = 60;
+        public int MaxResultsPerCategory { get; set; } = 200;
 
         /// <summary>Recently opened files, most recent first.</summary>
         public IReadOnlyList<string> RecentPaths { get; set; } = Array.Empty<string>();
@@ -272,9 +272,45 @@ namespace UEToVS.Host.Logic.Search
             return req;
         }
 
-        /// <summary>Rider: nothing in the project but matches outside → query again with non-project items.</summary>
-        public static bool ShouldFallBackToNonProject(SearchOptions o, SearchResponse r) =>
-            !o.IncludeNonProject && r != null && r.Hits.Count == 0 && r.NonProjectHitCount > 0;
+        /// <summary>Fewer project matches than this and the matches outside the project are shown along with them.</summary>
+        public const int NonProjectTopUpBelow = AllTabGroupSize;
+
+        /// <summary>
+        /// Rider: nothing in the project but matches outside → query again with non-project items. Since v0.12.1 also when
+        /// the project has only a few matches: a project file called "MyActor.cpp" used to keep every engine "Actor" symbol
+        /// hidden, because any hit counted. With types or symbols asked for, only those count; project matches stay on top
+        /// (the engine ranks them above non-project ones).
+        /// </summary>
+        public static bool ShouldFallBackToNonProject(SearchOptions o, SearchResponse r, SearchRequest req = null)
+        {
+            if (o.IncludeNonProject || r == null || r.NonProjectHitCount <= 0) return false;
+            return ProjectMatchCount(r, req) < NonProjectTopUpBelow;
+        }
+
+        /// <summary>The hits that decide whether the project alone answers the query: code when code was asked for, else all.</summary>
+        public static int ProjectMatchCount(SearchResponse r, SearchRequest req = null)
+        {
+            if (r == null) return 0;
+            if (req == null || !(req.IncludeTypes || req.IncludeSymbols)) return r.Hits.Count;
+            int n = 0;
+            foreach (var h in r.Hits)
+                if (h.Category == ResultCategory.Type || h.Category == ResultCategory.Symbol) n++;
+            return n;
+        }
+
+        /// <summary>The cap of a single tab was reached in a category: there may be more than what is listed.</summary>
+        public static bool HitCap(SearchResponse r, SearchRequest req)
+        {
+            if (r == null || req == null || req.MaxResultsPerCategory <= 0) return false;
+            var counts = new Dictionary<ResultCategory, int>();
+            foreach (var h in r.Hits)
+            {
+                counts.TryGetValue(h.Category, out int n);
+                if (++n >= req.MaxResultsPerCategory) return true;
+                counts[h.Category] = n;
+            }
+            return false;
+        }
 
         /// <summary>Rows for "/" or a partial prefix command.</summary>
         public static SearchRowSet PrefixRows(string text)
@@ -436,7 +472,7 @@ namespace UEToVS.Host.Logic.Search
                     }
                 }
             }
-            int max = Math.Max(1, o?.MaxResultsPerCategory ?? 60);
+            int max = Math.Max(1, o?.MaxResultsPerCategory ?? 200);
             hits = hits.OrderByDescending(h => h.Score).Take(max).ToList();
             var set = BuildRows(q, tab, new SearchResponse { Hits = hits, IndexReady = true }, o ?? new SearchOptions(), actions);
             if (hits.Count > 0)
@@ -513,7 +549,7 @@ namespace UEToVS.Host.Logic.Search
         }
 
         /// <summary>Footer text: index progress, non-project hint, fallback note. Null when nothing to say.</summary>
-        public static string StatusFor(SearchResponse resp, SearchOptions o, bool fellBack, EngineStatus status)
+        public static string StatusFor(SearchResponse resp, SearchOptions o, bool fellBack, EngineStatus status, bool toppedUp = false, int cap = 0)
         {
             var parts = new List<string>();
             if (resp != null && !resp.IndexReady)
@@ -522,8 +558,9 @@ namespace UEToVS.Host.Logic.Search
                     parts.Add(FeatureStrings.IndexingProgress(status.FilesParsed, status.FilesToParse));
                 else parts.Add(FeatureStrings.IndexNotReady);
             }
-            if (fellBack) parts.Add(FeatureStrings.ShowingNonProject);
+            if (fellBack) parts.Add(toppedUp ? FeatureStrings.ToppedUpWithNonProject : FeatureStrings.ShowingNonProject);
             else if (resp != null && !o.IncludeNonProject && resp.NonProjectHitCount > 0) parts.Add(FeatureStrings.MoreNonProject(resp.NonProjectHitCount));
+            if (cap > 0) parts.Add(FeatureStrings.SearchCapReached(cap));
             return parts.Count == 0 ? null : string.Join(" · ", parts);
         }
 

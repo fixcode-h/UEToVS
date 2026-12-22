@@ -131,7 +131,7 @@ namespace UEToVS.Host.Search
             {
                 IncludeNonProject = q.IsFilterOn(SearchEverywhere.FilterNonProject),
                 OnlyReflected = q.IsFilterOn(SearchEverywhere.FilterReflected),
-                MaxResultsPerCategory = s?.SearchMaxResultsPerCategory ?? 60,
+                MaxResultsPerCategory = s?.SearchMaxResultsPerCategory ?? 200,
                 RecentPaths = NavigationService.Instance.State.Recent.Items.Select(e => e.Path).ToList(),
                 ProjectRoot = ProjectRoot(),
                 Picks = SearchPicks.For(_package.SolutionDirectory),
@@ -233,19 +233,23 @@ namespace UEToVS.Host.Search
                                 var aq = attempt.Query;
                                 var attemptActions = ReferenceEquals(aq, q) ? actions : ActionsFor(aq, tab);
                                 var req = SearchEverywhereModel.BuildRequest(aq, tab, o, attempt.Tolerant);
-                                bool fellBack = false;
+                                bool fellBack = false, toppedUp = false;
                                 var resp = await EngineQueries.SearchAsync(engine, req, ct).ConfigureAwait(true);
-                                if (SearchEverywhereModel.ShouldFallBackToNonProject(o, resp))
+                                if (SearchEverywhereModel.ShouldFallBackToNonProject(o, resp, req))
                                 {
+                                    // nothing or only a few matches in the project: show the engine's along with them
+                                    toppedUp = resp.Hits.Count > 0;
                                     req.IncludeNonProject = true;
                                     resp = await EngineQueries.SearchAsync(engine, req, ct).ConfigureAwait(true);
                                     fellBack = true;
                                 }
                                 var rows = SearchEverywhereModel.BuildRows(aq, tab, resp, o, attemptActions);
                                 rows.ShowingNonProjectFallback = fellBack;
-                                rows.Status = SearchEverywhereModel.StatusFor(resp, o, fellBack, engine.LastStatus);
+                                bool capped = tab != SearchTab.All && SearchEverywhereModel.HitCap(resp, req);
+                                rows.Status = SearchEverywhereModel.StatusFor(resp, o, fellBack, engine.LastStatus, toppedUp, capped ? req.MaxResultsPerCategory : 0);
                                 L.Debug("search.engine", null, ("tab", tab.ToString()), ("hits", resp.Hits.Count), ("nonProject", resp.NonProjectHitCount),
                                         ("engineMs", Math.Round(resp.ElapsedMs, 1)), ("indexReady", resp.IndexReady), ("fallback", fellBack),
+                                        ("toppedUp", toppedUp), ("capped", capped),
                                         ("level", attempt.Level), ("tolerant", attempt.Tolerant));
                                 first = first ?? rows;
                                 if (SearchEverywhereModel.EngineRowCount(rows) == 0)

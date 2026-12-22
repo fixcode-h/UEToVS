@@ -139,7 +139,7 @@ namespace UEToVS.Host.Logic.Settings
         public bool DoubleShiftLeftOnly { get; set; } = false;
 
         /// <summary>Results per category on a single tab (the "All" tab shows 8 per group).</summary>
-        public int SearchMaxResultsPerCategory { get; set; } = 60;
+        public int SearchMaxResultsPerCategory { get; set; } = 200;
 
         /// <summary>Mouse XButton1/XButton2 navigate back/forward through UEToVS's history.</summary>
         public bool MouseButtonsNavigate { get; set; } = true;

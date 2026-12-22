@@ -333,6 +333,41 @@ namespace UEToVS.Host.Logic.Tests
         }
 
         [Fact]
+        public void FewProjectMatchesAreToppedUpWithNonProject()
+        {
+            var o = new SearchOptions();
+            var all = SearchEverywhereModel.BuildRequest(SearchQuery.Parse("Actor"), SearchTab.All, o);
+            // a project file matches, no project code does: the engine's symbols used to stay hidden behind it
+            var filesOnly = new SearchResponse { IndexReady = true, NonProjectHitCount = 40 };
+            filesOnly.Hits.Add(new SearchHit { Category = ResultCategory.File, Score = 5, File = new FileItem { Path = "/p/MyActor.cpp" } });
+            Assert.True(SearchEverywhereModel.ShouldFallBackToNonProject(o, filesOnly, all));
+
+            var few = new SearchResponse { IndexReady = true, NonProjectHitCount = 40 };
+            for (int i = 0; i < SearchEverywhereModel.NonProjectTopUpBelow - 1; i++) few.Hits.Add(Sym("AMyActor" + i, ResultCategory.Type, 10));
+            Assert.True(SearchEverywhereModel.ShouldFallBackToNonProject(o, few, all));
+            few.Hits.Add(Sym("AMyActorLast", ResultCategory.Type, 10));
+            Assert.False(SearchEverywhereModel.ShouldFallBackToNonProject(o, few, all)); // the project answers it: one query only
+            Assert.False(SearchEverywhereModel.ShouldFallBackToNonProject(o, new SearchResponse { IndexReady = true }, all)); // nothing outside either
+
+            Assert.Contains(FeatureStrings.ToppedUpWithNonProject, SearchEverywhereModel.StatusFor(few, o, true, null, toppedUp: true));
+            Assert.Contains(FeatureStrings.ShowingNonProject, SearchEverywhereModel.StatusFor(few, o, true, null));
+        }
+
+        [Fact]
+        public void SingleTabSaysWhenTheCapWasReached()
+        {
+            var o = new SearchOptions { MaxResultsPerCategory = 10 };
+            var req = SearchEverywhereModel.BuildRequest(SearchQuery.Parse("Get"), SearchTab.Symbols, o);
+            var resp = new SearchResponse { IndexReady = true };
+            for (int i = 0; i < 9; i++) resp.Hits.Add(Sym("Get" + i, ResultCategory.Symbol, 10));
+            Assert.False(SearchEverywhereModel.HitCap(resp, req));
+            resp.Hits.Add(Sym("Get9", ResultCategory.Symbol, 10));
+            Assert.True(SearchEverywhereModel.HitCap(resp, req));
+            Assert.Contains("10", SearchEverywhereModel.StatusFor(resp, o, false, null, cap: 10));
+            Assert.Equal(200, new SearchOptions().MaxResultsPerCategory);
+        }
+
+        [Fact]
         public void EmptyQueryShowsExistingRecentFiles()
         {
             var set = SearchEverywhereModel.EmptyRows(SearchTab.All, new SearchOptions { RecentPaths = new[] { "/x/a.h", "/x/gone.h" } }, p => p != "/x/gone.h");

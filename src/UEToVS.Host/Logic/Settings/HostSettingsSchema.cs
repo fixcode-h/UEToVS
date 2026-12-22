@@ -311,7 +311,7 @@ namespace UEToVS.Host.Logic.Settings
             list.Add(cap);
             const string gSearch = "Search Everywhere", gSearchEn = "Search Everywhere";
             var perCat = D(Navigation, "search.maxResultsPerCategory", SettingKind.Int, "单个分类最多结果数", "Results per category",
-                "单个标签页每类最多显示的结果（“全部”页每组 8 个）。", "Results per category on a single tab (the All tab shows 8 per group).", "60", gSearch, gSearchEn);
+                "单个标签页每类最多显示的结果（“全部”页每组 8 个）。", "Results per category on a single tab (the All tab shows 8 per group).", "200", gSearch, gSearchEn);
             perCat.Min = 10; perCat.Max = 1000;
             list.Add(perCat);
 
@@ -699,7 +699,7 @@ namespace UEToVS.Host.Logic.Settings
                         case "nav.mouseButtons": s.MouseButtonsNavigate = PB(v); break;
                         case "nav.lineThreshold": s.NavigationLineThreshold = PI(v, 15); break;
                         case "nav.historyCapacity": s.NavigationHistoryCapacity = PI(v, 100); break;
-                        case "search.maxResultsPerCategory": s.SearchMaxResultsPerCategory = PI(v, 60); break;
+                        case "search.maxResultsPerCategory": s.SearchMaxResultsPerCategory = PI(v, 200); break;
                         case "log.level": s.LogLevel = PE(v, LogLevel.Info); break;
                         case "log.retentionDays": s.LogRetentionDays = PI(v, 7); break;
                         case "log.maxTotalMB": s.LogMaxTotalMB = PI(v, 200); break;

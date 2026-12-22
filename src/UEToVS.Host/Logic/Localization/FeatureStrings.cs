@@ -68,6 +68,8 @@ namespace UEToVS.Host.Logic.Localization
         public static string IndexNotReady => Loc.T("正在建立索引，结果可能不完整", "Indexing; results may be incomplete");
         public static string IndexingProgress(int done, int total) => Loc.T($"正在建立索引 {done}/{total}，结果可能不完整", $"Indexing {done}/{total}; results may be incomplete");
         public static string ShowingNonProject => Loc.T("项目中没有匹配项，已显示非项目项", "Nothing in the project; showing non-project items");
+        public static string ToppedUpWithNonProject => Loc.T("项目中匹配较少，已一并显示非项目项", "Few matches in the project; non-project items are shown too");
+        public static string SearchCapReached(int n) => Loc.T($"只列出前 {n:N0} 条 · 继续输入可缩小范围，上限在 设置 > 导航 里调", $"First {n:N0} listed · type more to narrow, or raise the limit in Settings > Navigation");
         public static string MoreNonProject(int n) => Loc.T($"非项目项中还有 {n:N0} 个匹配 · 双击 Shift 显示", $"{n:N0} more matches outside the project · double Shift to show");
         public static string EngineNotReady => Loc.T("引擎未连接：只能搜索操作和最近文件", "Engine not connected: only actions and recent files are searchable");
         public static string SearchFailed(string message) => Loc.T("搜索出错：" + message, "Search failed: " + message);
