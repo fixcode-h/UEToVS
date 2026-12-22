@@ -496,43 +496,49 @@ namespace UEToVS.Engine.Index.Query
 
         // ------------------------------------------------------------------ results
 
+        /// <summary>
+        /// The candidates as hits, best first. One entity is one row: the declaration and the definition of a function
+        /// collapse (the better scored one, normally the declaration, stays), but what only shares a name does not —
+        /// overloads are told apart by their parameter types, and a name defined in several files (a static helper in
+        /// ten .cpp files, a macro defined per platform, a specialisation per type) gets a row per defining file.
+        /// A pasted call with parameter types ("Foo(EBar") adds a bonus to the overloads whose parameter list has them.
+        /// The signature and the definition flag are only known once a candidate is materialised, so the bounded
+        /// candidate set (at most 3 × max) is materialised first.
+        /// </summary>
         private List<SearchHit> FinishSymbols(TopN top, ResultCategory cat)
         {
             var bag = top.Items;
             bag.Sort(CompareCandidates);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var hits = new List<SearchHit>();
-            if (_hints != null) return FinishSymbolsWithHints(bag, cat, seen, hits);
-            foreach (var c in bag)
-            {
-                var info = Materialize(c);
-                // declaration and definition of the same function collapse into one entry
-                if (!seen.Add(DedupeKey(info, null))) continue;
-                hits.Add(new SearchHit { Category = cat, Score = c.Score, Highlights = Flatten(c.Match), Symbol = info });
-                if (hits.Count >= _max) break;
-            }
-            return hits;
-        }
-
-        /// <summary>
-        /// A pasted call with parameter types: the signature is only known once a candidate is materialised, so the
-        /// bounded candidate set (at most 3 × max) is materialised, overloads whose parameter list contains the hints
-        /// get a bonus, and overloads stay separate entries (declaration and definition of one overload still collapse).
-        /// </summary>
-        private List<SearchHit> FinishSymbolsWithHints(List<Candidate> bag, ResultCategory cat, HashSet<string> seen, List<SearchHit> hits)
-        {
-            var scored = new List<(Candidate C, SymbolInfo Info, int Score, int Order)>(bag.Count);
+            var scored = new List<(Candidate C, SymbolInfo Info, string Key, int Score, int Order)>(bag.Count);
+            var definitionFiles = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             for (int i = 0; i < bag.Count; i++)
             {
                 if ((i & 63) == 0) _ct.ThrowIfCancellationRequested();
                 var info = Materialize(bag[i]);
-                int bonus = IsCallable(info.Kind) ? HintBonus(ParameterList(info.Signature), _hints) : 0;
-                scored.Add((bag[i], info, bag[i].Score + bonus, i));
+                bool callable = IsCallable(info.Kind);
+                int bonus = _hints != null && callable ? HintBonus(ParameterList(info.Signature), _hints) : 0;
+                string key = DedupeKey(info, callable ? ParameterKey(info.Signature) : null);
+                if (info.IsDefinition && info.Location?.FilePath != null)
+                {
+                    if (!definitionFiles.TryGetValue(key, out var files)) definitionFiles[key] = files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    files.Add(info.Location.FilePath);
+                }
+                scored.Add((bag[i], info, key, bag[i].Score + bonus, i));
             }
-            scored.Sort((a, b) => b.Score != a.Score ? b.Score.CompareTo(a.Score) : a.Order.CompareTo(b.Order));
+            if (_hints != null) scored.Sort((a, b) => b.Score != a.Score ? b.Score.CompareTo(a.Score) : a.Order.CompareTo(b.Order));
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var hits = new List<SearchHit>();
             foreach (var s in scored)
             {
-                if (!seen.Add(DedupeKey(s.Info, IsCallable(s.Info.Kind) ? ParameterKey(s.Info.Signature) : null))) continue;
+                string key = s.Key;
+                if (definitionFiles.TryGetValue(key, out var files) && files.Count > 1)
+                {
+                    // defined in several files: those are different things with one name — a row per defining file
+                    if (!s.Info.IsDefinition || s.Info.Location?.FilePath == null) continue;
+                    key += "|" + s.Info.Location.FilePath.ToLowerInvariant();
+                }
+                if (!seen.Add(key)) continue;
                 hits.Add(new SearchHit { Category = cat, Score = s.Score, Highlights = Flatten(s.C.Match), Symbol = s.Info });
                 if (hits.Count >= _max) break;
             }
@@ -640,26 +646,56 @@ namespace UEToVS.Engine.Index.Query
         }
 
         /// <summary>
-        /// Identity of an overload: its parameters without default values and whitespace, so "bool bX = false" (declaration)
-        /// and "bool bX" (definition) are the same overload.
+        /// The parameter types of a rendered signature without names, default values and blanks
+        /// ("int32 X, const FString&amp; Name = TEXT(\"a\")" → "int32,constFString&amp;"): the declaration and the definition
+        /// of one overload give the same key even when they name a parameter differently; two overloads do not.
         /// </summary>
         internal static string ParameterKey(string signature)
         {
             string list = ParameterList(signature);
             if (list == null) return string.Empty;
             var sb = new StringBuilder(list.Length);
-            int depth = 0;
-            bool skipping = false;
-            foreach (char c in list)
+            int depth = 0, start = 0;
+            for (int i = 0; i <= list.Length; i++)
             {
+                char c = i < list.Length ? list[i] : ',';
                 if (c == '(' || c == '<' || c == '[' || c == '{') depth++;
                 else if ((c == ')' || c == '>' || c == ']' || c == '}') && depth > 0) depth--;
-                if (depth == 0 && c == ',') skipping = false;
-                else if (depth == 0 && c == '=') skipping = true;
-                if (skipping || char.IsWhiteSpace(c)) continue;
-                sb.Append(c);
+                if (i < list.Length && (depth != 0 || c != ',')) continue;
+                if (sb.Length > 0) sb.Append(',');
+                AppendParameterType(sb, list, start, i);
+                start = i + 1;
             }
             return sb.ToString();
+        }
+
+        /// <summary>One parameter without its default value, its name (a trailing identifier after the type) and blanks.</summary>
+        private static void AppendParameterType(StringBuilder sb, string list, int start, int end)
+        {
+            int depth = 0;
+            for (int i = start; i < end; i++)
+            {
+                char c = list[i];
+                if (c == '(' || c == '<' || c == '[' || c == '{') depth++;
+                else if ((c == ')' || c == '>' || c == ']' || c == '}') && depth > 0) depth--;
+                else if (c == '=' && depth == 0)
+                {
+                    end = i;
+                    break;
+                }
+            }
+            while (end > start && char.IsWhiteSpace(list[end - 1])) end--;
+            while (start < end && char.IsWhiteSpace(list[start])) start++;
+            int name = end;
+            while (name > start && (char.IsLetterOrDigit(list[name - 1]) || list[name - 1] == '_')) name--;
+            // "const FString& Name" / "int32 X" / "UObject* Outer": the last identifier is the name when a type precedes it
+            if (name < end && name > start)
+            {
+                char before = list[name - 1];
+                if (before == ' ' || before == '\t' || before == '&' || before == '*' || before == '>') end = name;
+            }
+            for (int i = start; i < end; i++)
+                if (!char.IsWhiteSpace(list[i])) sb.Append(list[i]);
         }
 
         /// <summary>Bonus for the hints found, case-insensitive, at the start of a word of the parameter list ("ESPLEInstanceFilte" finds "ESPLEInstanceFilter Filter").</summary>

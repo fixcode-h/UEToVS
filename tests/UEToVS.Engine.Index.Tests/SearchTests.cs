@@ -286,9 +286,9 @@ namespace UEToVS.Engine.Index.Tests
             using var dir = new TempDir();
             using var idx = BuildOverloads(dir, asDelta);
 
-            // no hints: the two overloads (and their definitions) are one entry per container
+            // no hints: overloads are still separate entries (v0.12.1), each with its declaration and definition collapsed
             var plain = idx.Search(T.Req("AddMissingCategory")).Hits.Where(h => h.Symbol.Name == "AddMissingCategory").ToList();
-            Assert.Single(plain, h => h.Symbol.Container == "FPanel");
+            Assert.Equal(2, plain.Count(h => h.Symbol.Container == "FPanel" && h.Symbol.Kind == SymbolKind.Method));
 
             var req = T.Req("AddMissingCategory");
             req.ParameterHints = new[] { "ESPLEInstanceFilte" };
@@ -300,6 +300,51 @@ namespace UEToVS.Engine.Index.Tests
             // the hint never filters: the field and the longer name are still there
             Assert.Contains(hits, h => h.Symbol.Kind == SymbolKind.Field);
             Assert.Contains(hits, h => h.Symbol.Name == "AddMissingCategoryName");
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void SameNameInSeveralFilesIsListedPerDefiningFile(bool asDelta)
+        {
+            using var dir = new TempDir();
+            using var idx = T.Open(dir.Path);
+            var files = new[]
+            {
+                // a static helper with the same name in three .cpp files: three different functions
+                T.F("/p/A.cpp", ItemOrigin.Project, T.D("ResolveSlot", SymbolKind.Function, def: true, sig: "static int32 ResolveSlot(int32 Index)")),
+                T.F("/p/B.cpp", ItemOrigin.Project, T.D("ResolveSlot", SymbolKind.Function, def: true, sig: "static int32 ResolveSlot(int32 Index)")),
+                T.F("/p/C.cpp", ItemOrigin.Project, T.D("ResolveSlot", SymbolKind.Function, def: true, sig: "static int32 ResolveSlot(int32 Index)")),
+                // a member: declared in the header, defined once (parameter named differently) → one row
+                T.F("/p/Inv.h", ItemOrigin.Project, T.D("ResolveSlotFor", SymbolKind.Method, "UInv", sig: "int32 ResolveSlotFor(const FName& Item, int32 Count = 1)")),
+                T.F("/p/Inv.cpp", ItemOrigin.Project, T.D("ResolveSlotFor", SymbolKind.Method, "UInv", def: true, sig: "int32 UInv::ResolveSlotFor(const FName& InItem, int32 Count)")),
+                // a macro defined per platform
+                T.F("/p/Win.h", ItemOrigin.Project, T.D("RESOLVE_SLOT_MAX", SymbolKind.Macro, def: true)),
+                T.F("/p/Linux.h", ItemOrigin.Project, T.D("RESOLVE_SLOT_MAX", SymbolKind.Macro, def: true)),
+            };
+            if (asDelta)
+            {
+                idx.ReplaceBase(SegmentKind.Project, Array.Empty<FileSymbols>());
+                foreach (var f in files) idx.Update(f);
+            }
+            else idx.ReplaceBase(SegmentKind.Project, files);
+
+            var hits = idx.Search(T.Req("ResolveSlot")).Hits.Where(h => h.Category == ResultCategory.Symbol).ToList();
+            Assert.Equal(new[] { "/p/A.cpp", "/p/B.cpp", "/p/C.cpp" },
+                         hits.Where(h => h.Symbol.Name == "ResolveSlot").Select(h => h.Symbol.Location.FilePath).OrderBy(x => x).ToArray());
+            Assert.Single(hits, h => h.Symbol.Name == "ResolveSlotFor");
+            var macros = idx.Search(T.Req("RESOLVE_SLOT_MAX")).Hits.Where(h => h.Symbol.Name == "RESOLVE_SLOT_MAX").ToList();
+            Assert.Equal(2, macros.Count);
+        }
+
+        [Fact]
+        public void ParameterKeyIgnoresParameterNames()
+        {
+            Assert.Equal("int32,constFString&", Query.SearchExecutor.ParameterKey("void F(int32 X, const FString& Name = TEXT(\"a,b\"))"));
+            Assert.Equal(Query.SearchExecutor.ParameterKey("void F(UObject* Outer, TMap<FName, int32> Counts)"),
+                         Query.SearchExecutor.ParameterKey("void A::F(UObject* InOuter, TMap<FName, int32> InCounts)"));
+            Assert.Equal("int32,bool", Query.SearchExecutor.ParameterKey("void F(int32, bool)"));
+            Assert.Equal("", Query.SearchExecutor.ParameterKey("void F()"));
         }
 
         [Fact]
