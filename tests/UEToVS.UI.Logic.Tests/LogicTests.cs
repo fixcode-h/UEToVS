@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using UEToVS.UI.Logic;
@@ -173,6 +173,25 @@ namespace UEToVS.UI.Logic.Tests
             n.Move(NavKey.End);
             Assert.Equal(999, n.SelectedIndex);
             Assert.Equal(990, n.ScrollOffsetRows);
+        }
+
+        [Fact]
+        public void ScrollByReportsWhetherItMoved()
+        {
+            var fits = new ListNavigator();
+            fits.Reset(13);
+            fits.SetViewportRows(24);
+            Assert.False(fits.ScrollBy(3));
+            Assert.False(fits.ScrollBy(-3));
+
+            var n = new ListNavigator();
+            n.Reset(100);
+            n.SetViewportRows(10);
+            Assert.False(n.ScrollBy(-3));
+            Assert.True(n.ScrollBy(3));
+            n.ScrollTo(90);
+            Assert.False(n.ScrollBy(3));
+            Assert.True(n.ScrollBy(-3));
         }
     }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -268,7 +268,8 @@ namespace UEToVS.UI.Molecules
             Ui.Safe("ui.list.wheel", () =>
             {
                 int lines = SystemParameters.WheelScrollLines > 0 ? SystemParameters.WheelScrollLines : 3;
-                Navigator.ScrollBy(-e.Delta / 120.0 * lines);
+                // 列表放得下全部行（如性能面板的表格）或已滚到头时不吞滚轮，让外层的 ScrollViewer 接着滚整页。
+                if (!Navigator.ScrollBy(-e.Delta / 120.0 * lines)) return;
                 UpdateHover(e.GetPosition(this));
                 InvalidateMeasure();
                 e.Handled = true;
