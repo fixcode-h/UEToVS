@@ -23,6 +23,8 @@ namespace UEToVS.Host.Logic.Search
         More,
         Hint,
         PrefixCommand,
+        /// <summary>v0.13.0: a line that contains the text ("Text" tab).</summary>
+        Text,
     }
 
     /// <summary>One row of Search Everywhere (pure data; the host presenter maps it to a UEToVS.UI row).</summary>
@@ -47,6 +49,10 @@ namespace UEToVS.Host.Logic.Search
         public int Line { get; set; } = -1;
 
         public int Column { get; set; }
+
+        /// <summary>Text rows: length of the match at <see cref="Column"/> (the preview selects it).</summary>
+        public int MatchLength { get; set; }
+
         public bool IsNonProject { get; set; }
         public int? GroupCount { get; set; }
         public SymbolInfo Symbol { get; set; }
@@ -129,8 +135,8 @@ namespace UEToVS.Host.Logic.Search
         public const int AllTabGroupSize = 8;
         public const int RecentShown = 15;
 
-        /// <summary>Palette tab order: 全部 / 类型 / 符号 / 文件 / 资产（蓝图） / 操作.</summary>
-        public static readonly SearchTab[] Tabs = { SearchTab.All, SearchTab.Types, SearchTab.Symbols, SearchTab.Files, SearchTab.Assets, SearchTab.Actions };
+        /// <summary>Palette tab order: 全部 / 类型 / 符号 / 文件 / 文本 / 资产（蓝图） / 操作.</summary>
+        public static readonly SearchTab[] Tabs = { SearchTab.All, SearchTab.Types, SearchTab.Symbols, SearchTab.Files, SearchTab.Text, SearchTab.Assets, SearchTab.Actions };
 
         public static string TabId(SearchTab tab) => tab.ToString().ToLowerInvariant();
 
@@ -149,13 +155,14 @@ namespace UEToVS.Host.Logic.Search
                 case SearchTab.Types: return FeatureStrings.TabTypes;
                 case SearchTab.Symbols: return FeatureStrings.TabSymbols;
                 case SearchTab.Files: return FeatureStrings.TabFiles;
+                case SearchTab.Text: return FeatureStrings.TabText;
                 case SearchTab.Assets: return FeatureStrings.TabAssets;
                 case SearchTab.Actions: return FeatureStrings.TabActions;
                 default: return tab.ToString();
             }
         }
 
-        /// <summary>The tab a query runs on: a "/xxx" prefix wins; "/text" (no engine full-text search yet) maps to All.</summary>
+        /// <summary>The tab a query runs on: a "/xxx" prefix wins.</summary>
         public static SearchTab EffectiveTab(SearchQuery q, SearchTab selected)
         {
             var t = q.TabOverride ?? selected;
@@ -222,6 +229,9 @@ namespace UEToVS.Host.Logic.Search
                 set.Rows.Add(new SearchRow { Kind = SearchRowKind.Hint, Title = FeatureStrings.ReflectedFilterOn });
             if (tab != SearchTab.All)
                 set.Rows.Add(new SearchRow { Kind = SearchRowKind.More, Title = FeatureStrings.SearchInAllTabs, TargetTab = SearchTab.All, Glyph = UiGlyph.Keyword });
+            // no name matches: the text may still occur in the code (a call, a comment, a string)
+            if (tab != SearchTab.Text && tab != SearchTab.Actions && tab != SearchTab.Assets)
+                set.Rows.Add(new SearchRow { Kind = SearchRowKind.More, Title = FeatureStrings.SearchInText, TargetTab = SearchTab.Text, Glyph = UiGlyph.Keyword });
         }
 
         /// <summary>":120": one row that jumps to that line of the active document; empty without one.</summary>
@@ -338,7 +348,7 @@ namespace UEToVS.Host.Logic.Search
         public static SearchRowSet EmptyRows(SearchTab tab, SearchOptions o, Func<string, bool> fileExists = null)
         {
             var set = new SearchRowSet();
-            if (tab == SearchTab.Actions || tab == SearchTab.Assets) return set;
+            if (tab == SearchTab.Actions || tab == SearchTab.Assets || tab == SearchTab.Text) return set;
             fileExists = fileExists ?? File.Exists;
             var recent = (o.RecentPaths ?? Array.Empty<string>()).Where(p => !string.IsNullOrEmpty(p) && fileExists(p)).Take(RecentShown).ToList();
             if (recent.Count == 0) return set;

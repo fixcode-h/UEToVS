@@ -84,6 +84,8 @@ Options:
             SharedEngineCache = SharedEngineCache,
             EngineCacheDirectory = EngineCacheDirectory,
             ExcludedFolders = ExcludedFolders,
+            // v0.13.0: the full-text index is for the editor session; a benchmark or a one-shot query neither needs nor should pay for it
+            TextIndexEnabled = !Bench && Query == null,
         };
         public string Query { get; set; }
         public bool QueryAll { get; set; }

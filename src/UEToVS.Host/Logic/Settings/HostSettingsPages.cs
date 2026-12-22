@@ -102,7 +102,8 @@ namespace UEToVS.Host.Logic.Settings
             new Card(Indexing, "索引", "Indexing", "indexing.status", "indexing.cppThreads", "indexing.blueprintThreads",
                      "indexing.duringBuild", "indexing.includeEngine"),
             new Card(Indexing, "引擎索引", "Engine index", "indexing.shareEngineIndex", "indexing.engineIndexPath"),
-            new Card(Indexing, "重建索引", "Rebuild", "indexing.rebuildProject", "indexing.rebuildEngine", "indexing.rebuildBlueprint"),
+            new Card(Indexing, "全文索引", "Full-text index", "indexing.textIndex", "indexing.textIndexEngine"),
+            new Card(Indexing, "重建索引", "Rebuild", "indexing.rebuildProject", "indexing.rebuildEngine", "indexing.rebuildBlueprint", "indexing.rebuildText"),
 
             // ---- Unreal Engine：和 UE 项目、UE 编辑器相关的
             new Card(Unreal, "引擎位置", "Engine location", "engine.unrealEngineRoot"),

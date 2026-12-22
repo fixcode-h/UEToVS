@@ -46,6 +46,19 @@ namespace UEToVS.Host.Logic.Localization
         public static string TabTypes => Loc.T("类型", "Types");
         public static string TabSymbols => Loc.T("符号", "Symbols");
         public static string TabFiles => Loc.T("文件", "Files");
+        public static string TabText => Loc.T("文本", "Text");
+        public static string FilterMatchCase => Loc.T("区分大小写", "Match case");
+        public static string FilterWholeWord => Loc.T("全词", "Whole word");
+        public static string SearchInText => Loc.T("在“文本”里搜索…", "Search in Text...");
+        public static string TextEmptyHint => Loc.T("输入要找的文字（至少 2 个字符），在全部源码里按原样查找", "Type the text to find (2 characters or more); searched literally in all sources");
+        public static string TextTooShort => Loc.T("至少输入 2 个字符", "Type at least 2 characters");
+        public static string TextIndexDisabled => Loc.T("全文索引已关闭：在 设置 > 索引 >“全文索引”里打开", "The full-text index is off: turn it on in Settings > Indexing > Full-text index");
+        public static string TextIndexBuilding(int done, int total) => total > 0
+            ? Loc.T($"正在建立全文索引 {done:N0}/{total:N0}，结果可能不完整", $"Building the full-text index {done:N0}/{total:N0}; results may be incomplete")
+            : Loc.T("正在建立全文索引，结果可能不完整", "Building the full-text index; results may be incomplete");
+        public static string TextSummary(int lines, int files) => Loc.T($"{lines:N0} 行，{files:N0} 个文件", $"{lines:N0} lines in {files:N0} files");
+        public static string TextTruncated(int lines) => Loc.T($"只列出前 {lines:N0} 行 · 继续输入可缩小范围", $"First {lines:N0} lines listed · type more to narrow");
+        public static string TextMoreNonProject(int files) => Loc.T($"非项目文件里可能还有（{files:N0} 个候选）· 双击 Shift 显示", $"Maybe more outside the project ({files:N0} candidate files) · double Shift to show");
         public static string TabAssets => Loc.T("资产（蓝图）", "Assets");
         public static string TabActions => Loc.T("操作", "Actions");
         public static string FilterNonProject => Loc.T("包含非项目项", "Include non-project items");

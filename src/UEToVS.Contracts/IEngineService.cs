@@ -16,6 +16,12 @@ namespace UEToVS.Contracts
 
         Task<SearchResponse> SearchAsync(SearchRequest request, CancellationToken ct);
 
+        /// <summary>v0.13.0: lines that contain a literal text, from the full-text index.</summary>
+        Task<TextSearchResponse> SearchTextAsync(TextSearchRequest request, CancellationToken ct);
+
+        /// <summary>v0.13.0: size and state of the full-text index.</summary>
+        Task<TextIndexStatus> GetTextIndexStatusAsync(CancellationToken ct);
+
         /// <summary>Declarations in one file, in source order (file structure view).</summary>
         Task<List<SymbolInfo>> GetFileSymbolsAsync(string filePath, CancellationToken ct);
 

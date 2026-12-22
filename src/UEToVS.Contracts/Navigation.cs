@@ -303,6 +303,15 @@ namespace UEToVS.Contracts
 
         /// <summary>LRU capacity of (template, arguments) bindings; 0 = default (2048).</summary>
         public int TemplateCacheCapacity { get; set; }
+
+        /// <summary>
+        /// v0.13.0 full-text index behind the "Text" tab of Search Everywhere (user decision 2026-12-22). Off = no index
+        /// is built, the one on disk is deleted and text searches answer "disabled".
+        /// </summary>
+        public bool TextIndexEnabled { get; set; } = true;
+
+        /// <summary>Engine and engine-plugin sources are in the full-text index too (most of its size).</summary>
+        public bool TextIndexIncludeEngine { get; set; } = true;
     }
 
     public enum RebuildScope : byte
@@ -318,5 +327,7 @@ namespace UEToVS.Contracts
         /// <summary>Engine C++ index only; project data is kept.</summary>
         Engine = 4,
         // 5 曾是 Lua（v0.9.0 移除 Lua 支持），不要复用。
+        /// <summary>The full-text index only (v0.13.0).</summary>
+        Text = 6,
     }
 }

@@ -114,6 +114,13 @@ namespace UEToVS.Engine.Rpc
             InvokeAsync("rpc.search", c => _host.Scheduler.RunAsync(WorkPriority.Interactive, "rpc.search", t => _host.Search.Search(request, t), c),
                 ct, ("pattern", request?.Pattern), ("container", request?.Container), ("nonProject", request?.IncludeNonProject), ("assets", request?.IncludeAssets));
 
+        public Task<TextSearchResponse> SearchTextAsync(TextSearchRequest request, CancellationToken ct) =>
+            InvokeAsync("rpc.searchText", c => _host.Scheduler.RunAsync(WorkPriority.Interactive, "rpc.searchText", t => _host.TextSearch.Search(request, t), c),
+                ct, ("len", request?.Text?.Length ?? 0), ("nonProject", request?.IncludeNonProject), ("matchCase", request?.MatchCase), ("wholeWord", request?.WholeWord));
+
+        public Task<TextIndexStatus> GetTextIndexStatusAsync(CancellationToken ct) =>
+            InvokeAsync("rpc.getTextIndexStatus", _ => Task.FromResult(_host.TextSearch.Status()), ct);
+
         public Task<List<SymbolInfo>> GetFileSymbolsAsync(string filePath, CancellationToken ct) =>
             InvokeAsync("rpc.getFileSymbols", c => _host.Scheduler.RunAsync(WorkPriority.Visible, "rpc.getFileSymbols", t =>
             {

@@ -25,7 +25,7 @@ tests/                    各模块单元测试（dotnet test）
 
 | 功能 | 默认快捷键 | 说明 |
 | --- | --- | --- |
-| Search Everywhere | 双击 Shift，Ctrl+T | 页签：全部 / 类型 / 符号 / 文件 / 资产（蓝图） / 操作；`/types` `/files` 等前缀，`AActor::Tick`，`Foo.cpp:120:8`，`:120`（当前文件的行），`"Name"`（精确匹配）；直接粘贴调用或签名（`Foo(EBar`、`void UFoo::Bar(int32 A);`）、编译输出（`Foo.cpp(120,8): error …`）、崩溃堆栈的一行、`#include` 行、绝对路径、资产路径也能搜；没有结果时自动放宽（去掉类名、拼写容错）；再双击 Shift 切换“包含非项目项”；Ctrl+Enter 结果放到工具窗口 |
+| Search Everywhere | 双击 Shift，Ctrl+T | 页签：全部 / 类型 / 符号 / 文件 / 文本 / 资产（蓝图） / 操作；“文本”页（或 `/text 文字`）在全部源码里按原样找文字，一行一条，可选区分大小写 / 全词，靠全文索引（设置 > 索引，可关）；`/types` `/files` 等前缀，`AActor::Tick`，`Foo.cpp:120:8`，`:120`（当前文件的行），`"Name"`（精确匹配）；直接粘贴调用或签名（`Foo(EBar`、`void UFoo::Bar(int32 A);`）、编译输出（`Foo.cpp(120,8): error …`）、崩溃堆栈的一行、`#include` 行、绝对路径、资产路径也能搜；没有结果时自动放宽（去掉类名、拼写容错）；再双击 Shift 切换“包含非项目项”；Ctrl+Enter 结果放到工具窗口 |
 | 转到类型 / 符号 / 文件 / 资产 | Shift+Alt+T / Shift+Alt+S / Shift+Alt+O / Shift+Alt+B | 直接打开对应页签 |
 | 后退 / 前进 | Alt+← / Alt+→，鼠标侧键 | 记录跳转和较大的光标移动（同文件超过 15 行） |
 | 最近的文件 / 最近的位置 | Shift+Alt+E / Shift+Alt+L | 弹窗中再按一次 Ctrl+E / Ctrl+Shift+E 只看已编辑 |
@@ -51,6 +51,7 @@ tests/                    各模块单元测试（dotnet test）
 - `Index\` 索引
 - `Logs\` 日志：`host-*.log`、`engine-*.log`，JSON Lines，含会话信息、异常堆栈、每 60 秒资源采样、每 5 分钟各操作延迟统计，可直接交给 AI 分析
 - `Navigation\` 导航历史、最近文件、编辑位置、书签
+- `TextIndex\` 全文索引（“文本”页用，关掉开关会删除）
 - `Search\` 全局搜索记住的“这个输入上次选了哪一条”（只存输入的哈希值）
 - `Cache\` 其他缓存
 

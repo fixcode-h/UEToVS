@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Collections.Concurrent;
 using System.Text;
@@ -33,6 +34,9 @@ namespace UEToVS.Engine.Indexing
         private long _version;
 
         public int Count => _map.Count;
+
+        /// <summary>The files with unsaved text (v0.13.0: the text search reads them instead of the disk).</summary>
+        public ICollection<string> Paths => _map.Keys;
 
         /// <summary>Stores the text; false when the same text was already stored.</summary>
         public bool Set(string path, string text)
