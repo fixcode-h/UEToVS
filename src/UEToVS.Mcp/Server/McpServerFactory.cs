@@ -37,7 +37,7 @@ namespace UEToVS.Mcp.Server
             "get_type_hierarchy; members -> get_members; specifiers, replication, RPCs -> get_reflection_info; file structure -> get_file_outline; " +
             "file by name -> search_files; Blueprints/maps -> search_assets; Blueprint users/children of C++ -> find_blueprint_usages; module, Build.cs, header's module -> get_module_info; #include for a " +
             "type -> suggest_include; ini, CVars, console commands, gameplay tags -> search_config; who binds a handler -> find_delegate_bindings.\n" +
-            "Lua is not covered: use the IntelliJ IDEA EmmyLua plugin's lua_code tool (search_lua / search_lua_files / get_lua_outline were removed).\n" +
+            "Lua is not covered: use the IntelliJ IDEA EmmyLua plugin's lua_code tool.\n" +
             "Then read only the lines around the result. Grep only what is not indexed: string literals, comments, log text. " +
             "If results look empty or stale, call index_status before falling back to grep.\n" +
             "After editing C++ call get_diagnostics; after a build get_build_errors instead of the build log. Rename with rename_symbol (preview, then apply=true).";
@@ -127,8 +127,7 @@ namespace UEToVS.Mcp.Server
 @"# UEToVS tools for agents
 
 The index covers the solution's Unreal project (Source, Plugins), the engine source it builds against, and the project's assets.
-Lua is not covered (removed in 0.9.0): use the `lua_code` tool of the IntelliJ IDEA EmmyLua plugin (in the IDE's built-in MCP server).
-`search_lua`, `search_lua_files` and `get_lua_outline` are still listed for one version but only return the `tool_removed` error.
+Lua is not covered: use the `lua_code` tool of the IntelliJ IDEA EmmyLua plugin (it runs its own MCP server).
 
 | Need | Tool |
 |---|---|
