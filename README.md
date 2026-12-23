@@ -89,7 +89,7 @@ UEToVS 自带一个 MCP 服务（`Engine\Mcp\UEToVS.Mcp.exe`），让 AI Agent �
 - **Cursor / VS Code**：它们分别读 `.cursor\mcp.json` 和 `.vscode\mcp.json`，写法见 [docs/design/MCP.md](docs/design/MCP.md#4-各客户端配置示例)。
 - **工具**：`search_symbols`（按名字/种类/UE 宏找符号）、`search_files`、`search_assets`（蓝图、关卡、材质…）、`get_file_outline`、`go_to_definition`、`find_references`、`get_type_hierarchy`、`get_members`、`index_status`；UE 专用的 `get_reflection_info`（反射说明符、复制、RPC）、`get_module_info`（模块类型、插件、Build.cs 依赖）、`suggest_include`（include 路径 + Build.cs 依赖检查）、`search_config`（ini、config 属性、CVar、GameplayTag）、`find_delegate_bindings`（委托/输入/定时器绑定）、`find_blueprint_usages`（哪些蓝图继承某个类、用到某个函数或属性）。
 - **通过 VS 调试 UE（v0.8.0）**：`debug_session`（启动 / 停止 / 重启 / 附加 / 编译 / 暂停 / 继续 / 单步 / 等它停下，启动可带地图、`-game`、额外参数）、`debug_breakpoints`（行、函数、条件、命中次数、日志断点、数据断点）、`debug_inspect`（调用栈、线程、局部变量、表达式、调试输出、小转储）。用的是 VS 自带的调试器（等于工具栏「本地 Windows 调试器」），需要 VS 开着这个解决方案；VS 里的 UEToVS 开一个只给当前用户、带令牌的本地管道（`.vs\UEToVS\Debug\endpoint.json`），Agent 面板的 UE 插件也走它。开关：UEToVS 设置 > 常规 > MCP > 允许 Agent 通过 VS 调试 UE（默认开）。协议和限制见 [docs/design/VS-调试控制.md](docs/design/VS-调试控制.md)。
-- **Lua**：v0.9.0 起 UEToVS 不再做 Lua（不建 Lua 索引，没有 Lua 工具），改用 IntelliJ IDEA 的 EmmyLua 插件（IDE 自带 MCP 服务器里的 `lua_code`、`lua_debug_*`）。旧工具名 `search_lua`、`search_lua_files`、`get_lua_outline` 保留一版，调用时返回 `tool_removed` 并说明改用哪个。
+- **Lua**：v0.9.0 起 UEToVS 不再做 Lua（不建 Lua 索引，没有 Lua 工具），改用 IntelliJ IDEA 的 EmmyLua 插件（插件自己的 MCP 服务里的 `lua_code`、`lua_debug_*`）。
 - **数据来源**：VS 开着时问正在运行的 Engine；VS 没开时直接读磁盘上的索引（需要之前用 VS 打开过一次该解决方案）。
 - **比 grep 快多少**：8,000 个源文件的合成工程上，找定义 / 找调用者 / 找子类等问题，rg 要 18–20 ms，MCP 一次往返 1–3 ms（快 13–25 倍），工程越大差距越大；而且结果是结构化的（种类、UE 标记、所在类、位置），Agent 不用再翻文件确认。详细数据见 [MCP.md §5](docs/design/MCP.md#5-比-grep-快多少)。
 - **日志**：`<解决方案目录>\.vs\UEToVS\Logs\mcp-*.log`，每次调用一行 `mcp.tool.*`。

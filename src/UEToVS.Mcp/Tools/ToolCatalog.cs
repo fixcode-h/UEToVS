@@ -30,12 +30,6 @@ namespace UEToVS.Mcp.Tools
 
         // ---- v0.8.0 VS debug control: debug_session can end the debugged UE process (stop / restart).
         public bool Destructive { get; set; }
-
-        /// <summary>
-        /// v0.9.0：非空表示这个工具已移除，只为旧名字保留一版。调用时（参数校验之前）返回 <c>tool_removed</c> 错误，消息就是它，
-        /// 写清楚改用哪个工具。
-        /// </summary>
-        public string RemovedMessage { get; set; }
     }
 
     /// <summary>Handler result: the JSON payload plus what the log needs.</summary>
@@ -69,7 +63,6 @@ namespace UEToVS.Mcp.Tools
             Register(TypeHierarchyTool());
             Register(MembersTool());
             Register(IndexStatusTool());
-            RegisterRemovedLuaTools(); // ---- v0.9.0 Lua 归 IntelliJ IDEA 的 EmmyLua 插件；旧名字保留一版，调用报 tool_removed
             Register(BlueprintUsagesTool());
             RegisterUeTools();
             RegisterBuildTools(); // ---- v0.4.5 get_build_errors / get_diagnostics / rename_symbol

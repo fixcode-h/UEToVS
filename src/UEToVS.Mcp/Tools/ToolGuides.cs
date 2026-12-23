@@ -29,19 +29,10 @@ namespace UEToVS.Mcp.Tools
             public string Results { get; set; }
         }
 
-        /// <summary>v0.9.0：Lua 归 IntelliJ IDEA 的 EmmyLua 插件（IDE 自带 MCP 服务器里的 lua_code 工具），UEToVS 不再索引 Lua。</summary>
+        /// <summary>v0.9.0：Lua 归 IntelliJ IDEA 的 EmmyLua 插件（它自己的 MCP 服务里的 lua_code 工具），UEToVS 不再索引 Lua。</summary>
         private const string LuaTool = "use the lua_code tool of the IntelliJ IDEA EmmyLua plugin";
 
         private const string LuaElsewhere = "Lua (" + LuaTool + ")";
-
-        /// <summary>已移除的 Lua 工具：说明写明已移除、改用哪个；四段都要有（ProtocolTests 检查）。</summary>
-        private static Guide Removed(string replacement) => new Guide
-        {
-            What = "REMOVED in UEToVS 0.9.0: UEToVS no longer indexes Lua. Every call returns error tool_removed.",
-            UseWhen = "never. For Lua code use the IntelliJ IDEA EmmyLua plugin's tools in the IDE's built-in MCP server: " + replacement + ".",
-            InsteadOf = "nothing: kept one version only so old prompts get a clear error.",
-            NotFor = "anything; C++ stays here (search_symbols, search_files, get_file_outline).",
-        };
 
         private const string IndexMiss = "If it finds nothing although the name surely exists, call index_status (indexing may still run) before falling back to grep.";
 
@@ -109,11 +100,6 @@ namespace UEToVS.Mcp.Tools
                 NotFor = "what is inside an asset (graph, properties) or C++ code (search_symbols).",
                 Results = "name, objectPath (/Game/...), file, class or classGuess.",
             },
-
-            // ------------------------------------------------------------------ v0.9.0 已移除的 Lua 工具（旧名字保留一版，调用报 tool_removed）
-            ["search_lua"] = Removed("lua_code action=search"),
-            ["search_lua_files"] = Removed("lua_code action=files"),
-            ["get_lua_outline"] = Removed("lua_code action=outline"),
 
             ["find_blueprint_usages"] = new Guide
             {

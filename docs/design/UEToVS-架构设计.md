@@ -78,7 +78,7 @@ VS 自带的 C++ IntelliSense（EDG 前端 + 浏览数据库）在 UE 工程上�
 | 代码格式化、拼写检查（VS 2022 17.5 起自带，含 C++ 注释）、模块 / 插件新建向导 | VS 自带 |
 | 提交、分支、合并、暂存、变更列表、搁置等仓库操作，VS 源代码管理提供程序 | VS 自带的 Git、Perforce 官方的 P4VS / P4V |
 | 新增 MCP 写操作（`rename_symbol` 和 VS 调试控制之外） | Agent 自己的写文件能力 |
-| Lua 的一切（索引、查找、补全、跳转、调试；v0.9.0 起移除，2026-11-17 用户定） | IntelliJ IDEA 的 IntelliJ-EmmyLua 插件：Lua 查找走 IDE 自带 MCP 服务器里的 `lua_code` 工具，调试走 `lua_debug_*`。UEToVS 不再生成 Lua 索引，旧工具名 `search_lua` / `search_lua_files` / `get_lua_outline` 保留一版，调用返回 `tool_removed` |
+| Lua 的一切（索引、查找、补全、跳转、调试；v0.9.0 起移除，2026-11-17 用户定） | IntelliJ IDEA 的 IntelliJ-EmmyLua 插件：Lua 查找走插件自己的 MCP 服务里的 `lua_code` 工具，调试走 `lua_debug_*`。UEToVS 不再生成 Lua 索引，旧工具名 `search_lua` / `search_lua_files` / `get_lua_outline` v0.13.3 从工具列表删掉 |
 
 **边界边上、冻结不再扩展的模块**：字体管理、Agent / API 模型转发、注释翻译、UBA / Horde 联合编译配置。
 

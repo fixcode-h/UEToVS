@@ -81,7 +81,6 @@ UEToVS.Mcp.exe（每个 Agent 会话一个进程，.NET 8，ModelContextProtocol
 | `get_type_hierarchy` | 基类链 / 派生类 | `type_name`、`direction`（bases/derived/both）、`max_depth`、`max_nodes`、`scope` |
 | `get_members` | 类型成员 | `type_name`、`include_inherited`、`kinds`、`ue` |
 | `index_status` | 索引是否就绪、数据源、文件数、Engine 状态 | 无 |
-| `search_lua` / `search_lua_files` / `get_lua_outline` | **v0.9.0 已移除**，旧名字保留一版：仍在工具列表里（说明以 `REMOVED` 开头），调用时不看参数，直接返回 `tool_removed`，消息写改用 IntelliJ IDEA EmmyLua 插件的 `lua_code`（`action=search` / `files` / `outline`）。下一个 minor 版本从列表里删掉 | — |
 | `get_reflection_info` | 一个 UCLASS/USTRUCT 的所有 UPROPERTY/UFUNCTION：说明符拆成 flags / key=value / meta，复制（Replicated、ReplicatedUsing）、RPC（Server/Client/NetMulticast、Reliable、WithValidation）、Config | `type_name`、`kind`（all/property/function）、`specifiers`、`replicated_only`、`include_inherited`、`limit`、`offset` |
 | `get_module_info` | 文件属于哪个模块、模块类型（Runtime/Editor/Developer…）、所在插件、Build.cs 的 Public/Private 依赖；带 `header` 时回答“这个头文件在哪个模块、我的模块依赖了没有” | `path` 或 `module`，可选 `header` |
 | `suggest_include` | 类型的 `#include` 写法（UE 风格，相对模块 Public/Classes）和要加进 Build.cs 的模块；带 `from` 时检查是否已依赖、该放 Public 还是 Private | `type`、`from` |
@@ -89,14 +88,14 @@ UEToVS.Mcp.exe（每个 Agent 会话一个进程，.NET 8，ModelContextProtocol
 | `find_blueprint_usages` | 蓝图用法（v0.7.3）：读引擎写的离线蓝图索引（`.vs/UEToVS/Blueprints/`，只含项目和项目插件的资产），列出继承某个类的蓝图，或用到某个函数 / 属性的蓝图和关卡；按名字匹配，结果是 .uasset 路径和对象路径。v0.9.3 起每次查询流式扫一遍索引文件（只解析含这个名字的行），不再整份读进内存，大工程也不超 512 MB 堆上限 | `class`（必填，也可写 `Class::Member`）、`member`、分页参数 |
 | `find_delegate_bindings` | 一个函数被绑到哪些委托 / 输入 / 定时器（`AddDynamic`、`BindUObject`、`CreateUObject`、`BindUFunction`、`BindAction`、`SetTimer`…） | `function`（`UMyClass::OnClicked` 只保留指明该类的绑定）、`scope` |
 
-错误返回 `isError: true` 和 `{"error": "<code>", "message": "..."}`，`code` 有 `invalid_argument`、`unknown_tool`、`tool_removed`（已移除、只为旧名字保留的工具，`message` 写改用哪个）、`file_not_found`、`no_index`、`engine_unavailable`、`out_of_memory`（MCP 进程的 512 MB 托管堆用完，`message` 写怎么缩小查询）。
+错误返回 `isError: true` 和 `{"error": "<code>", "message": "..."}`，`code` 有 `invalid_argument`、`unknown_tool`、`file_not_found`、`no_index`、`engine_unavailable`、`out_of_memory`（MCP 进程的 512 MB 托管堆用完，`message` 写怎么缩小查询）。
 
 资源：`uetovs://index/status`（同 `index_status`）、`uetovs://guide`（给 Agent 的使用说明：什么时候用哪个工具，索引没就绪时怎么退回 grep / 文件搜索）。
 提示：`explain_ue_class`（讲解一个 UE 类：层次、成员、反射标记）。原来的 `find_blueprint_usage` 已删除：没有蓝图引用数据，只能按名字猜。
 
 ### 3.1 Lua（v0.9.0 起不在 UEToVS 里）
 
-Lua 全部归 IntelliJ IDEA 的 IntelliJ-EmmyLua 插件：查找用 IDE 自带 MCP 服务器里的 `lua_code` 工具，调试用 `lua_debug_*`。UEToVS 不再建 Lua 索引，`find_references` / `get_reflection_info` 不再附同名 Lua 函数，`index_status` 不再有 `lua` 字段，设置窗口里的 Lua 脚本路径也删了（存着的旧值按退役设置删掉）。旧版写在 `<解决方案目录>\.vs\UEToVS\Lua\` 下的 `lua-index.json` 由 Engine 启动时删除（日志 `lua.legacyIndex.deleted`），只删这个目录，不碰用户的脚本。
+Lua 全部归 IntelliJ IDEA 的 IntelliJ-EmmyLua 插件：查找用插件自己的 MCP 服务里的 `lua_code` 工具，调试用 `lua_debug_*`。旧工具名 `search_lua` / `search_lua_files` / `get_lua_outline` v0.9.0 停用（只回 `tool_removed`），v0.13.3 从工具列表删掉，再调就是 `unknown_tool`。UEToVS 不再建 Lua 索引，`find_references` / `get_reflection_info` 不再附同名 Lua 函数，`index_status` 不再有 `lua` 字段，设置窗口里的 Lua 脚本路径也删了（存着的旧值按退役设置删掉）。旧版写在 `<解决方案目录>\.vs\UEToVS\Lua\` 下的 `lua-index.json` 由 Engine 启动时删除（日志 `lua.legacyIndex.deleted`），只删这个目录，不碰用户的脚本。
 
 ## 4. 各客户端配置示例
 

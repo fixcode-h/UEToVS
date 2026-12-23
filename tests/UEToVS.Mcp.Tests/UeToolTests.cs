@@ -225,25 +225,15 @@ namespace UEToVS.Mcp.Tests
         }
 
         [Theory]
-        [InlineData("search_lua", "action=search")]
-        [InlineData("search_lua_files", "action=files")]
-        [InlineData("get_lua_outline", "action=outline")]
-        public async Task RemovedLuaTools_ReturnToolRemovedAndNameTheReplacement(string tool, string action)
+        [InlineData("search_lua")]
+        [InlineData("search_lua_files")]
+        [InlineData("get_lua_outline")]
+        public async Task OldLuaTools_AreUnknown(string tool)
         {
-            // 旧工具名保留一版：仍在 tools/list 里，说明写明已移除；调用时不管带什么参数（包括旧参数）都返回「改用哪个」。
-            var def = _f.Invoker.Catalog.Get(tool);
-            Assert.NotNull(def);
-            Assert.StartsWith("REMOVED", def.Description);
-            Assert.Contains("lua_code", def.Description);
-            foreach (var args in new object[] { new { }, new { query = "MainPanel", kinds = new[] { "function" } }, new { path = "UI/MainPanel.lua" } })
-            {
-                var r = await _f.Call(tool, args, expectError: true);
-                Assert.Equal("tool_removed", r.GetProperty("error").GetString());
-                string message = r.GetProperty("message").GetString();
-                Assert.Contains("UEToVS 不再提供 Lua 功能", message);
-                Assert.Contains("EmmyLua", message);
-                Assert.Contains("lua_code " + action, message);
-            }
+            // v0.9.0 停用、v0.13.3 从工具列表删掉：再按旧名字调就是普通的「没有这个工具」，不会当成别的工具执行。
+            Assert.Null(_f.Invoker.Catalog.Get(tool));
+            var r = await _f.Call(tool, new { query = "MainPanel" }, expectError: true);
+            Assert.Equal("unknown_tool", r.GetProperty("error").GetString());
         }
 
         [Fact]
