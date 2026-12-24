@@ -72,7 +72,8 @@ namespace UEToVS.Host.Logic.Tests
         public void LastLineWithoutNewline_IsNotGluedToOurHeader()
         {
             Assert.Equal("[tui]\ntheme = \"dark\"\n\n" + OurTable, Updated("[tui]\ntheme = \"dark\""));
-            Assert.Equal("[tui] # 结尾\n\n" + OurTable, Updated("[tui] # 结尾"));
+            // 整个文件一个换行都没有时跟系统走（Windows 上是 CRLF），这里只核对分行分对了
+            Assert.Equal("[tui] # 结尾\n\n" + OurTable, Updated("[tui] # 结尾").Replace("\r\n", "\n"));
         }
 
         [Fact]
