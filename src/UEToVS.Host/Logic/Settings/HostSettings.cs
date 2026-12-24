@@ -199,6 +199,12 @@ namespace UEToVS.Host.Logic.Settings
         /// </summary>
         public bool DebugKeepFocus { get; set; } = true;
 
+        /// <summary>
+        /// v0.14.0 Agent 停止、重启 VS 调试前先问用户：会关掉从 VS 启动的 UE，编辑器里没保存的内容就丢了。
+        /// 只管 UEToVS 自己的 MCP；Agent 面板的 ue_vs_* 由面板自己的授权管。docs/design/VS-调试控制.md §7。
+        /// </summary>
+        public bool DebugConfirmStop { get; set; } = true;
+
         // ---- 索引（设置窗口；0 = 默认 = max(1, 逻辑核心数 / 4)）----
         public int CppIndexThreads { get; set; } = 0;
 

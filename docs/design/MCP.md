@@ -1,7 +1,7 @@
 # UEToVS MCP 服务设计
 
 > 状态：已实现（v0.3.0 起；v0.4.2 加了 UE 专用工具、跨机器可用的 `.mcp.json`、关闭时索引增量落盘）。代码：`src/UEToVS.Mcp`（服务）、`src/UEToVS.Host/Mcp` + `src/UEToVS.Host/Logic/Mcp`（注册）、`tests/UEToVS.Mcp.Tests`。
-> 目的：让 AI Agent（VS Copilot Agent 模式、Claude Code、Cursor、VS Code）直接查询 UEToVS 已有的符号索引、文件列表和蓝图资产，不再靠 grep 全文扫描。
+> 目的：让 AI Agent（VS Copilot Agent 模式、Claude Code、Codex、Cursor、VS Code）直接查询 UEToVS 已有的符号索引、文件列表和蓝图资产，不再靠 grep 全文扫描。
 
 ## 1. 调研结论：Visual Studio 的 MCP 是怎么做的
 
@@ -30,17 +30,21 @@
 
 既然没有注册 API，“按 VS 的标准”就是**写 VS 会读的配置文件**：
 
-1. **自动注册（默认开）**：打开 UE 解决方案时，扩展在 `<解决方案目录>\.vs\mcp.json` 的 `servers` 里维护一个 `uetovs` 条目，指向 VSIX 里自带的 `Engine\Mcp\UEToVS.Mcp.exe`。这个文件只属于当前用户、不进版本库，正好对应“这台机器装了扩展才有”。扩展升级后安装目录会变，所以每次打开解决方案都会刷新路径。设置 **UEToVS 设置 > 常规 > MCP > 启用 MCP 服务（给 AI Agent 用）**（`HostSettings.EnableMcpServer`，默认开）关掉时删掉这个条目。
+1. **自动注册（默认开）**：打开 UE 解决方案时，扩展在 `<解决方案目录>\.vs\mcp.json` 的 `servers` 里维护一个 `uetovs` 条目，指向 VSIX 里自带的 `Engine\Mcp\UEToVS.Mcp.exe`。这个文件只属于当前用户、不进版本库，正好对应“这台机器装了扩展才有”。扩展升级后安装目录会变，所以每次打开解决方案都会刷新路径。设置 **UEToVS 设置 > Agent / API > MCP > 启用 MCP 服务（给 AI Agent 用）**（`HostSettings.EnableMcpServer`，默认开）关掉时删掉这个条目。
 2. **命令写共享配置**：**扩展 > UEToVS > 写入 .mcp.json 到项目根目录**（命令 ID `0x0500`，动作 `uetovs.mcp.writeConfig`）写 Claude Code 的项目级 `.mcp.json`，只写 `mcpServers`。位置：从解决方案目录往上找版本库根目录（`.git` 目录或文件、`.svn`（取最外层）、`.hg`、`.plastic`、P4CONFIG 文件——环境变量 `P4CONFIG` 指定的名字或 `.p4config` / `p4config.txt`；都没有时运行 `p4 -ztag -F %clientRoot% info`，客户端根目录包含解决方案时采用），找到就写在版本库根目录，否则写在解决方案目录（UE 项目根目录）。Claude Code 通常在版本库根目录启动。这个文件会进版本库，所以条目里**不写本机绝对路径**：`command` 是 `cmd`，`args` 是 `/c %LOCALAPPDATA%\UEToVS\Mcp\uetovs-mcp.cmd --solution-dir <相对路径>`（环境变量由 cmd 展开；`--solution-dir` 相对配置文件所在目录，Agent 一般就在那里启动；解决方案不在该目录之下时才写绝对路径）。启动器 `uetovs-mcp.cmd` 每次打开解决方案时由扩展写到本机（内容没变不重写），记录当前 VSIX 里 `UEToVS.Mcp.exe` 的路径；这个路径失效（扩展升级后还没打开过 VS）时在 `%LOCALAPPDATA%\Microsoft\VisualStudio\*\Extensions` 下找。打开解决方案时，已有共享 `.mcp.json` 里旧格式（绝对路径）的 uetovs 条目会自动改成这种形式。MCP 侧：相对的 `--solution-dir` 按工作目录解析，解析出的目录不像解决方案（没有 `.vs\UEToVS`、`.uproject`、`.sln`）时，改为从工作目录往上找（`solutionDirMethod: argument-relative-discovered`）。不写 `servers`：VS 也会读 `<解决方案目录>\.mcp.json` 的 `servers`，而 `.vs\mcp.json` 已经注册了 uetovs，两处都写会让 VS 看到两份同名服务器；Cursor 读 `.cursor\mcp.json`、VS Code 读 `.vscode\mcp.json`，都不读根目录的 `.mcp.json`，写 `servers` 对它们没用。旧版本写进 `.mcp.json` 的 `servers.uetovs` 会被删掉；写到版本库根目录后，旧版本留在 `<解决方案目录>\.mcp.json` 的 uetovs 条目也会删掉（文件删空则删除文件）。
-3. **合并而不是覆盖**：两种写入都只动 `uetovs` 这一项里的 `type`、`command`、开头的启动器参数（`/c <启动器>`）和 `--solution-dir` 的值。别的服务器、未知字段、用户自己加的 `args` / `env` 原样保留。文件不是合法 JSON 时不写，提示用户。写入用临时文件 + `File.Replace`，是原子的。
-4. **选 stdio 而不是 HTTP**：VS、Claude Code、Cursor、VS Code 都支持 stdio。stdio 不占端口，没有鉴权和跨用户访问问题，生命周期由 Agent 管理，VS 不开着也能用（直接读磁盘索引）。
+3. **命令写 Codex 的用户级配置**（v0.14.0）：**把 MCP 写进 Codex 配置**（命令 ID `0x0501`，动作 `uetovs.mcp.writeCodexConfig`，不要求打开解决方案）在 `%CODEX_HOME%\config.toml`（没设时 `%USERPROFILE%\.codex\config.toml`）里追加或更新 `[mcp_servers.uetovs]` 这一张表。
+   - 写的内容：`command` 是启动器 `uetovs-mcp.cmd` 的**绝对路径**（Codex 不展开环境变量；文件是用户自己的，不进版本库），`args = []`，`env_vars = ["AGENT_PANEL_RUN"]`（Codex 不把自己的环境变量传给 MCP 进程，要点名；见 [VS-调试控制.md §7](VS-调试控制.md#7-停止和重启先问用户v0140)）。不写解决方案目录：服务从当前目录往上找，一条全局的就够所有项目用。
+   - 按原文改（`McpConfig.Codex.cs`，读结构用 `TomlDocument.cs`）：没有这张表就追加在文件末尾；已有就只换 `command`，去掉旧写法的 `/c <启动器>` 和 `--solution-dir <目录>`，补上变量名，缺的键紧跟表头写。用户自己加的键、参数、注释、子表（`[mcp_servers.uetovs.env]`、Codex 记的工具授权）都留着，换行跟原文件。
+   - **不写的情况**：不是合法 TOML、不是 UTF-8；uetovs 写成内联表、点号键或数组表；表里有 `url`（远程写法和 `env_vars` 放在一起，Codex 0.180 整个起不来）。文件不动，信息栏说明原因和怎么改。改完在内存里重新读一遍，除我们的三个键以外必须和原来一致才落盘：这个文件坏了 Codex 起不来。
+4. **合并而不是覆盖**：写 JSON 时都只动 `uetovs` 这一项里的 `type`、`command`、开头的启动器参数（`/c <启动器>`）和 `--solution-dir` 的值。别的服务器、未知字段、用户自己加的 `args` / `env` 原样保留。文件不是合法 JSON 时不写，提示用户。写入用临时文件 + `File.Replace`，是原子的。
+5. **选 stdio 而不是 HTTP**：VS、Claude Code、Codex、Cursor、VS Code 都支持 stdio。stdio 不占端口，没有鉴权和跨用户访问问题，生命周期由 Agent 管理，VS 不开着也能用（直接读磁盘索引）。
 
 未验证的风险：没有版本库时 `.mcp.json` 写在解决方案目录，VS 也会读到它；如果某个 VS 版本把 `mcpServers` 也当作服务器列表，会和 `.vs\mcp.json` 重复出现一次 uetovs。按 VS 文档它只读 `servers`。
 
 ## 2. 架构
 
 ```
-AI Agent（VS Copilot / Claude Code / Cursor / VS Code）
+AI Agent（VS Copilot / Claude Code / Codex / Cursor / VS Code）
    │  stdio，MCP JSON-RPC
    ▼
 UEToVS.Mcp.exe（每个 Agent 会话一个进程，.NET 8，ModelContextProtocol.Core 2.4.0）
@@ -53,8 +57,9 @@ UEToVS.Mcp.exe（每个 Agent 会话一个进程，.NET 8，ModelContextProtocol
 ```
 
 - **数据源选择**：`--source auto`（默认，先 Engine，失败回退索引）、`engine`（只用 Engine）、`index`（只用索引）。每个结果都带 `source` 字段：`engine` / `index` / `index-heuristic`（按名字推断的结果，见 §5）。
-- **解决方案目录**：`--solution-dir`；不传则读环境变量 `UETOVS_SOLUTION_DIR`；还没有就从工作目录往上找 `.vs\UEToVS`、`.sln`、`.uproject`。所以 Claude Code / Cursor 在工程根目录启动时可以不带参数。
+- **解决方案目录**：`--solution-dir`；不传则读环境变量 `UETOVS_SOLUTION_DIR`；还没有就从工作目录往上找 `.vs\UEToVS`、`.sln`、`.uproject`。所以 Claude Code / Codex / Cursor 在工程根目录启动时可以不带参数。
 - **发现文件**：Engine 监听管道后写 `engine.json`（`pipe`、`pid`、`protocolVersion`、`engineVersion`、`solutionDir`、`startedUtc`），退出时只删除自己写的那份。MCP 进程连接失败后 3 秒内不重试，除非 `engine.json` 变了。
+- **不接 `server/discover`**（v0.14.0，`McpServerFactory.RejectDiscover`）：SDK 2.4.0 默认也认 2026-07-28 版协议，Claude Code 2.1.358、Codex 0.180 都先用它探一次。那一版里问用户是「工具先返回需要输入，客户端带着答案再调一次」，服务端没法在到点时收起窗口，也分不清是弹不出来还是用户没点。所以对这个探测回「没有这个方法」（-32601），客户端随即改用 `initialize`，窗口走 `elicitation/create`，到点发 `notifications/cancelled` 收起。以后有客户端只会新协议时要重新看这里。
 - **资源限制**：托管堆上限 512 MB；索引数据是内存映射，不进托管堆；源码行缓存 LRU 64 个文件。
 - **日志**：每次调用记一行到 `<解决方案目录>\.vs\UEToVS\Logs\mcp-*.log`：`mcp.tool.<工具名>`（Info，含参数摘要、结果数、数据源、耗时），超过 1 s 记 `.slow`（Warn），参数错误 `.rejected`，异常 `.failed`，取消 `.cancelled`。stdout 只走协议，不打印任何日志。
 - **打包**：VSIX 内 `Engine\Mcp\`（单独目录，避免 SDK 依赖的 System.IO.Pipelines / Microsoft.Extensions.* 版本覆盖 Engine 的）。`/p:SkipMcpPublish=true` 跳过。
@@ -88,7 +93,7 @@ UEToVS.Mcp.exe（每个 Agent 会话一个进程，.NET 8，ModelContextProtocol
 | `find_blueprint_usages` | 蓝图用法（v0.7.3）：读引擎写的离线蓝图索引（`.vs/UEToVS/Blueprints/`，只含项目和项目插件的资产），列出继承某个类的蓝图，或用到某个函数 / 属性的蓝图和关卡；按名字匹配，结果是 .uasset 路径和对象路径。v0.9.3 起每次查询流式扫一遍索引文件（只解析含这个名字的行），不再整份读进内存，大工程也不超 512 MB 堆上限 | `class`（必填，也可写 `Class::Member`）、`member`、分页参数 |
 | `find_delegate_bindings` | 一个函数被绑到哪些委托 / 输入 / 定时器（`AddDynamic`、`BindUObject`、`CreateUObject`、`BindUFunction`、`BindAction`、`SetTimer`…） | `function`（`UMyClass::OnClicked` 只保留指明该类的绑定）、`scope` |
 
-错误返回 `isError: true` 和 `{"error": "<code>", "message": "..."}`，`code` 有 `invalid_argument`、`unknown_tool`、`file_not_found`、`no_index`、`engine_unavailable`、`out_of_memory`（MCP 进程的 512 MB 托管堆用完，`message` 写怎么缩小查询）。
+错误返回 `isError: true` 和 `{"error": "<code>", "message": "..."}`，`code` 有 `invalid_argument`、`unknown_tool`、`file_not_found`、`no_index`、`engine_unavailable`、`out_of_memory`（MCP 进程的 512 MB 托管堆用完，`message` 写怎么缩小查询）；`debug_session` 停止 / 重启没有执行时是 `user_declined`（用户没同意）、`confirm_timeout`（到点没点）、`confirm_unavailable`（弹不出确认窗口），见 [VS-调试控制.md §7](VS-调试控制.md#7-停止和重启先问用户v0140)。
 
 资源：`uetovs://index/status`（同 `index_status`）、`uetovs://guide`（给 Agent 的使用说明：什么时候用哪个工具，索引没就绪时怎么退回 grep / 文件搜索）。
 提示：`explain_ue_class`（讲解一个 UE 类：层次、成员、反射标记）。原来的 `find_blueprint_usage` 已删除：没有蓝图引用数据，只能按名字猜。
@@ -134,6 +139,15 @@ Lua 全部归 IntelliJ IDEA 的 IntelliJ-EmmyLua 插件：查找用插件自己�
 版本库根目录是 `D:\MyGame` 的上一级时 `--solution-dir` 写 `MyGame`。旧版本写的绝对路径形式（`command` 直接是 exe）仍然能用，打开解决方案时会自动改写。
 
 只给自己用时也可以命令行：`claude mcp add uetovs --scope project -- "C:\Users\me\...\Engine\Mcp\UEToVS.Mcp.exe" --solution-dir D:\MyGame`
+
+**Codex**（`%USERPROFILE%\.codex\config.toml`，命令生成，所有项目共用一条）：
+
+```toml
+[mcp_servers.uetovs]
+command = "C:\\Users\\me\\AppData\\Local\\UEToVS\\Mcp\\uetovs-mcp.cmd"
+args = []
+env_vars = ["AGENT_PANEL_RUN"]
+```
 
 **Cursor**（`D:\MyGame\.cursor\mcp.json`，键名 `mcpServers`，内容同上）。
 

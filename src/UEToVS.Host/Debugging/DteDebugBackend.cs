@@ -175,7 +175,13 @@ namespace UEToVS.Host.Debugging
             int waitMs;
             switch (op)
             {
-                case DebugProtocol.Status: return Snapshot(a.Int("frames", 5, 0, 20));
+                case DebugProtocol.Status:
+                {
+                    var status = Snapshot(a.Int("frames", 5, 0, 20));
+                    // UEToVS 的 MCP 停止 / 重启前先查一次状态，顺便从这里知道用户关没关「先问我」：改了设置马上算数，不用重启 Agent
+                    if (_package.Settings?.Effective?.DebugConfirmStop == false) status["stopWithoutAsking"] = true;
+                    return status;
+                }
                 case DebugProtocol.Start: result = Start(a); waitMs = 0; break;
                 case DebugProtocol.Restart: result = Restart(); waitMs = 0; break;
                 case DebugProtocol.Stop: return Stop(a.Bool("detach", false));

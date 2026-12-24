@@ -41,7 +41,7 @@ namespace UEToVS.Mcp.Tools
 
         public long Calls => Interlocked.Read(ref _calls);
 
-        public async Task<ToolCallResult> InvokeAsync(string name, IReadOnlyDictionary<string, JsonElement> arguments, CancellationToken ct)
+        public async Task<ToolCallResult> InvokeAsync(string name, IReadOnlyDictionary<string, JsonElement> arguments, CancellationToken ct, UserPrompt prompt = null)
         {
             Interlocked.Increment(ref _calls);
             var sw = Stopwatch.StartNew();
@@ -53,7 +53,7 @@ namespace UEToVS.Mcp.Tools
             {
                 if (tool == null)
                     throw new ToolException("unknown_tool", $"Unknown tool '{name}'. Call tools/list for the available tools.");
-                var args = new ToolArgs(arguments, tool.Arguments);
+                var args = new ToolArgs(arguments, tool.Arguments) { Prompt = prompt };
                 argSummary = args.Summary();
                 var output = await tool.Handler(args, ct).ConfigureAwait(false);
                 double ms = sw.Elapsed.TotalMilliseconds;

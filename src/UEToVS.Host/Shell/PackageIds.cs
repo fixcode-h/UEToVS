@@ -54,6 +54,7 @@ namespace UEToVS.Host.Shell
 
         // ---- MCP (0x0500–0x05FF) ----
         public const int WriteMcpConfig = 0x0500;
+        public const int WriteCodexConfig = 0x0501;
 
         // ---- v0.4.2 Generate (0x0160–0x016F) ----
         public const int GenerateConstructor = 0x0160;
@@ -98,6 +99,7 @@ namespace UEToVS.Host.Shell
 
         // ---- MCP ----
         public const string WriteMcpConfig = "uetovs.mcp.writeConfig";
+        public const string WriteCodexConfig = "uetovs.mcp.writeCodexConfig";
 
         // ---- v0.4.2 Generate ----
         public const string GenerateConstructor = "uetovs.generate.constructor";

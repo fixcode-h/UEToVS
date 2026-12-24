@@ -112,6 +112,7 @@ namespace UEToVS.Host.Logic.Commands
         public const int FindAction = 0x0150;
         /// <summary>MCP (0x0500–0x05FF).</summary>
         public const int WriteMcpConfig = 0x0500;
+        public const int WriteCodexConfig = 0x0501;
         /// <summary>v0.4.2 Generate (Generate/GenerateActions.cs).</summary>
         public const int GenerateConstructor = 0x0160;
         public const int GenerateReplication = 0x0161;
@@ -516,6 +517,8 @@ namespace UEToVS.Host.Logic.Commands
               "重启后台的代码分析进程，补全或跳转卡住时用", "Restart the background code-analysis process when completion or navigation hangs"),
             C(H, WriteMcpConfig, "WriteMcpConfig", "uetovs.mcp.writeConfig", "为 Agent 写入 .mcp.json", "Write .mcp.json for Agents", "tools", Gl, "Ctrl+Shift+Alt+U, M", null, null,
               "在项目根目录写 .mcp.json，让 Claude Code 等 Agent 能用 UEToVS 的代码索引", "Write .mcp.json at the project root so Claude Code and other agents can use the UEToVS index"),
+            C(H, WriteCodexConfig, "WriteCodexConfig", "uetovs.mcp.writeCodexConfig", "把 MCP 写进 Codex 配置", "Add MCP to the Codex Configuration", "tools", Gl, "Ctrl+Shift+Alt+U, Shift+M", null, null,
+              "在你的 Codex 配置（config.toml）里加上 UEToVS，所有项目里的 Codex 都能用代码索引和 VS 调试", "Add UEToVS to your Codex config.toml so Codex can use the code index and VS debugging in every project"),
 
             // ---- diagnostics
             C(H, OpenLogFolder, "OpenLogFolder", "uetovs.diagnostics.openLogFolder", "打开日志文件夹", "Open Log Folder", "diagnostics", Gl, "Ctrl+Shift+Alt+U, F", null, null,

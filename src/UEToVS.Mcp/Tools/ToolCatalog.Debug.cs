@@ -114,8 +114,19 @@ namespace UEToVS.Mcp.Tools
             // Agent 列断点多半是查「为什么没停」：要带上绑定数（VS 端默认只在停下时数，运行中数会卡 VS 的界面线程，面板卡片不要）
             if (op == "bp.list" && !args.ContainsKey("bound")) args["bound"] = true;
             int waitMs = op == "wait" ? a.Int("timeout_ms", 30000, 0, 120000) : a.Int("wait_ms", op == "step" ? 10000 : op == "pause" ? 5000 : 0, 0, 120000);
-            var result = await Debug.CallAsync(op, args, waitMs + 15000, ct).ConfigureAwait(false);
-            return new ToolOutput { Payload = result, ResultCount = 1, Source = "vs" };
+            // 结束 UE 的两种：先问用户，问和执行连着做（同时来的下一个等这个做完再看还在不在调试，不会为同一次停止问两遍）
+            bool ends = op == "restart" || (op == "stop" && !a.Bool("detach", false));
+            if (ends) await _endGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                if (ends) await ConfirmEndAsync(op == "stop", a.Prompt, ct).ConfigureAwait(false);
+                var result = await Debug.CallAsync(op, args, waitMs + 15000, ct).ConfigureAwait(false);
+                return new ToolOutput { Payload = result, ResultCount = 1, Source = "vs" };
+            }
+            finally
+            {
+                if (ends) _endGate.Release();
+            }
         }
 
         private static string DebugToolOf(string op) =>
