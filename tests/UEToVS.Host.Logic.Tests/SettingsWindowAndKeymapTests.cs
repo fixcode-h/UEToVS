@@ -262,7 +262,7 @@ namespace UEToVS.Host.Logic.Tests
         private static readonly HashSet<string> NoMenu = new HashSet<string>
         {
             "UEToVS.RestartEngine", "UEToVS.ToggleIntelliSense", "UEToVS.OpenLogFolder", "UEToVS.OpenCurrentLog",
-            "UEToVS.CreateDiagnosticsPackage", "UEToVS.ShowComponentGallery", "UEToVS.WriteMcpConfig",
+            "UEToVS.CreateDiagnosticsPackage", "UEToVS.ShowComponentGallery", "UEToVS.WriteMcpConfig", "UEToVS.WriteCodexConfig",
         };
 
         [Fact]
@@ -354,8 +354,9 @@ namespace UEToVS.Host.Logic.Tests
         {
             foreach (var c in CommandCatalog.All.Where(x => x.Owner == CommandOwner.Navigation)) Assert.InRange(c.Id, 0x0200, 0x02FF);
             foreach (var c in CommandCatalog.All.Where(x => x.Owner == CommandOwner.Features)) Assert.InRange(c.Id, 0x0300, 0x03FF);
-            foreach (var c in CommandCatalog.All.Where(x => x.Owner == CommandOwner.Host && x.Id != CommandCatalog.WriteMcpConfig)) Assert.InRange(c.Id, 0x0100, 0x01FF);
-            Assert.InRange(CommandCatalog.WriteMcpConfig, 0x0500, 0x05FF);
+            var mcp = new[] { CommandCatalog.WriteMcpConfig, CommandCatalog.WriteCodexConfig };
+            foreach (var c in CommandCatalog.All.Where(x => x.Owner == CommandOwner.Host && !mcp.Contains(x.Id))) Assert.InRange(c.Id, 0x0100, 0x01FF);
+            foreach (int id in mcp) Assert.InRange(id, 0x0500, 0x05FF);
             foreach (var t in ToolbarButtons.All) Assert.InRange(t.CommandId, 0x0400, 0x04FF);
             Assert.Equal(CommandCatalog.All.Count, CommandCatalog.All.Select(c => c.Id).Distinct().Count());
         }

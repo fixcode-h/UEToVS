@@ -16,7 +16,8 @@ namespace UEToVS.Host.Mcp
     /// API for contributing MCP servers (docs/design/MCP.md §2): it reads MCP configuration files. So, while "Enable MCP
     /// server" is on, the host keeps the "uetovs" entry of &lt;solution&gt;\.vs\mcp.json (VS's per-user, per-solution file)
     /// current on every UE solution open; turning the setting off removes it. The "Write .mcp.json" command writes the
-    /// shareable project-scope .mcp.json (version-control root, else the solution folder) for Claude Code. All file work runs off the UI thread.
+    /// shareable project-scope .mcp.json (version-control root, else the solution folder) for Claude Code, and "Add MCP to the
+    /// Codex Configuration" the user's Codex config.toml. All file work runs off the UI thread.
     /// </summary>
     internal static class McpRegistration
     {
@@ -60,10 +61,13 @@ namespace UEToVS.Host.Mcp
         private static Newtonsoft.Json.Linq.JObject PortableEntry(string configDir, string solutionDir) =>
             McpConfig.BuildPortableEntry(McpConfig.RelativeSolutionDir(configDir, solutionDir));
 
+        private static string LauncherPath =>
+            McpConfig.ResolveLauncherPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
         /// <summary>Writes %LOCALAPPDATA%\UEToVS\Mcp\uetovs-mcp.cmd when it changed. Never throws.</summary>
         private static void WriteLauncher(string exe)
         {
-            string path = McpConfig.ResolveLauncherPath(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+            string path = LauncherPath;
             try
             {
                 bool written = McpConfig.WriteLauncher(path, exe);
@@ -112,6 +116,47 @@ namespace UEToVS.Host.Mcp
                     VsStatusBar.SetText(McpStrings.Written(target.Path, r.OtherServers, merged: r.Outcome == McpMergeOutcome.Updated));
                     break;
             }
+        }
+
+        /// <summary>
+        /// 命令：把 uetovs 写进用户的 Codex 配置。不要求打开解决方案：这一条是全局的，服务启动时从当前目录找解决方案。
+        /// </summary>
+        public static async Task WriteCodexConfigAsync()
+        {
+            string exe = ExecutablePath;
+            if (!File.Exists(exe))
+            {
+                L.Warn("mcp.config.missing_exe", "Bundled MCP server not found", ("exe", exe));
+                VsStatusBar.SetText(McpStrings.NotInstalled(exe));
+                return;
+            }
+            string launcher = LauncherPath;
+            string path = McpConfig.ResolveCodexConfigPath(Environment.GetEnvironmentVariable("CODEX_HOME"),
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            string problem = null;
+            McpMergeResult r = null;
+            await Task.Run(() =>
+            {
+                WriteLauncher(exe);
+                if (!File.Exists(launcher)) // 指向一个不存在的脚本，Codex 每次启动都会报错，不如不写
+                {
+                    problem = McpStrings.LauncherMissing(launcher);
+                    return;
+                }
+                try
+                {
+                    r = McpConfig.ApplyToCodexFile(path, launcher);
+                    LogResult(r, path, "codex");
+                    if (r.Outcome == McpMergeOutcome.Invalid) problem = McpStrings.CodexUnchanged(path, r.Error);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) // 只读、正被别的程序占着
+                {
+                    L.Warn("mcp.config.codex_failed", "Could not write the Codex configuration", ex, ("file", path));
+                    problem = McpStrings.CodexWriteFailed(path, ex.Message);
+                }
+            }).ConfigureAwait(false);
+            if (problem != null) Banners.Show("mcp.codex", problem, Integration.BannerKind.Warning);
+            else VsStatusBar.SetText(r.Outcome == McpMergeOutcome.Unchanged ? McpStrings.AlreadyUpToDate(path) : McpStrings.CodexWritten(path));
         }
 
         /// <summary>
@@ -189,7 +234,7 @@ namespace UEToVS.Host.Mcp
         private static void LogResult(McpMergeResult r, string path, string which)
         {
             if (r.Outcome == McpMergeOutcome.Invalid)
-                L.Warn("mcp.config.invalid", "MCP config file is not valid JSON; left unchanged", ("file", path), ("which", which), ("error", r.Error));
+                L.Warn("mcp.config.invalid", "MCP config file cannot be merged; left unchanged", ("file", path), ("which", which), ("error", r.Error));
             else
                 L.Info("mcp.config.written", null, ("file", path), ("which", which), ("outcome", r.Outcome.ToString()), ("otherServers", r.OtherServers), ("reformatted", r.Reformatted));
         }

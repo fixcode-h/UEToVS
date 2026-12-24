@@ -57,6 +57,8 @@ namespace UEToVS.Host.Actions
             Navigation.NavigationActions.Register(registry);
             registry.Register(new DelegateAction(ActionIds.WriteMcpConfig, McpStrings.CmdWriteMcpConfig, ActionCategory.Settings,
                 ctx => Mcp.McpRegistration.WriteSolutionConfigAsync(ctx.SolutionDirectory), ctx => ctx.IsUnrealSolution, null, McpStrings.KwMcp));
+            registry.Register(new DelegateAction(ActionIds.WriteCodexConfig, McpStrings.CmdWriteCodexConfig, ActionCategory.Settings,
+                ctx => Mcp.McpRegistration.WriteCodexConfigAsync(), null, null, McpStrings.KwCodex));
             Generate.GenerateActions.Register(registry, package);
             Editing.SmartSelectActions.Register(registry);
             Translation.TranslationActions.Register(registry);

@@ -70,7 +70,7 @@ v0.9.6：`status`、`bp.list` 上一个还在等 VS 界面线程时，后来的�
 
 | op | args | 说明 / 结果 |
 | --- | --- | --- |
-| `status` | `frames?`（0–20，默认 5） | `mode`（`design` 没在调试 / `run` 运行中 / `break` 停下）、`building`、`launchPending`、`lastReason`、`lastBuildFailed`、`startupProject`、`configuration`（如 `Development Editor\|Win64`）、`processes[{pid,name}]`、`breakpoints`（个数）；停下时还有 `breakCount`、`thread{id,name}`、`location{function,file,line,module}`、`breakpoint`（命中的断点 `A.cpp:12`）、`stack[]` |
+| `status` | `frames?`（0–20，默认 5） | `mode`（`design` 没在调试 / `run` 运行中 / `break` 停下）、`building`、`launchPending`、`lastReason`、`lastBuildFailed`、`startupProject`、`configuration`（如 `Development Editor\|Win64`）、`processes[{pid,name}]`、`breakpoints`（个数）；停下时还有 `breakCount`、`thread{id,name}`、`location{function,file,line,module}`、`breakpoint`（命中的断点 `A.cpp:12`）、`stack[]`。v0.14.0：用户关掉了「Agent 停止调试前先问我」时多一个 `stopWithoutAsking: true`（只在 `status` 的结果里，给 UEToVS 自己的 MCP 看，见 §7；Agent 面板不用管） |
 | `start` | `configuration?`、`project?`、`noDebug?`、`map?`、`game?`、`args?` | 等于按 F5（`noDebug` 等于 Ctrl+F5）：VS 照常先编译（UBT）。`configuration` 切换解决方案配置（全名、`Development Editor`、唯一的片段都行）；`project` 切启动项目。**启动参数**：`map`（如 `/Game/Maps/Test`，插在 .uproject 后面）、`game: true`（加 `-game`，独立游戏进程）、`args`（原样追加，如 `-log -windowed ResX=1280 ResY=720`）只对这一次启动生效：UEToVS 临时改启动项目的「调试 > 命令参数」，进程启动后（或编译失败、取消）马上改回去。已经在调试时报错 |
 | `restart` | — | 等于 Ctrl+Shift+F5；没在调试时等于 `start` |
 | `stop` | `detach?` | 停止调试（启动的 UE 会被结束）；`detach: true` 只断开、UE 继续跑；正在编译时顺带取消编译 |
@@ -121,3 +121,30 @@ v0.9.6：`status`、`bp.list` 上一个还在等 VS 界面线程时，后来的�
 - `start` 的启动参数要求启动项目是 VC 工程（UE 生成的 .vcxproj 都是）；VS 在改回参数前崩掉的话，参数会留在启动项目的调试设置里，手动删掉即可。
 - 数据断点是 CPU 调试寄存器，x64 一次最多 4 个。
 - Release 构建（Development）里很多局部变量被优化掉，显示「已优化」；要看全用 `DebugGame Editor`。
+
+## 7. 停止和重启先问用户（v0.14.0）
+
+`stop`（没带 `detach`）和 `restart` 会结束从 VS 启动的 UE，编辑器里没保存的内容就丢了。UEToVS 自己的 MCP（`debug_session`）转发这两个操作前先问用户，只有用户点了同意才执行。代码：`src/UEToVS.Mcp/Tools/ToolCatalog.DebugConfirm.cs`、`UserPrompt.cs`。
+
+**只在 MCP 这一层问**，管道协议（§3、§4）不变：Agent 面板的 `ue_vs_*` 也走这个管道，它有自己的授权，VS 这边再问就是两遍。
+
+不问，直接执行：
+
+- 没在调试（`status` 的 `mode` 是 `design`）：没有 UE 会被关掉。`status` 一直回「VS 正忙」（隔 500 毫秒再试两次）或超时，不知道在不在调试时照问。
+- `stop` 带 `detach: true`：UE 继续跑。
+- MCP 进程有环境变量 `AGENT_PANEL_RUN`：对话是 Agent 面板启动的，由面板的授权管。Codex 要在配置的 `env_vars` 里点名才传得过来（[MCP.md §1.1](MCP.md#11-我们怎么按-vs-的标准来)）。
+- 用户关掉了设置「Agent / API > MCP > Agent 停止调试前先问我」（`HostSettings.DebugConfirmStop`，默认开）。MCP 每次先查 `status`，从 `stopWithoutAsking` 知道，所以改了马上生效，不用重启 Agent。
+
+怎么问：MCP 的 `elicitation/create`，**空表单**，用户只点同意或拒绝。文字写明做什么、哪个进程（名字和 PID）、哪个项目、多久没点就不执行、在哪里关掉。
+
+| 结果 | 怎么判断 | 回给 Agent |
+| --- | --- | --- |
+| 同意 | `accept` | 执行 |
+| 拒绝 | `decline` / `cancel`，500 毫秒以后回的 | `user_declined`：不要换别的办法做同一件事 |
+| 没点 | 100 秒到了；发 `notifications/cancelled` 收起窗口，之后再点也不算 | `confirm_timeout`：没有执行，要做再调一次 |
+| 弹不出来 | 客户端没声明支持，或者 500 毫秒内就回了 `decline` / `cancel`（人没这么快） | `confirm_unavailable`：不执行，请用户在 VS 里自己点，或关掉这个设置 |
+
+- **不能只看客户端声明**：`claude -p`、`codex exec` 都声明支持弹窗，实际马上回 `cancel`；Codex 设成从不询问时马上回 `decline`。所以按多快回来判断。
+- **100 秒**：比两家客户端等一次工具调用的上限短，到点由我们说清楚，不让客户端先报超时。
+- 同一个 MCP 进程里同时来两次停止 / 重启时排队，前一次停了之后，后一次查到没在调试就不再问。
+- 日志 `mcp.debug.confirm`（`op`、`outcome`、`client`、`ms`）。

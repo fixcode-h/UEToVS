@@ -62,13 +62,15 @@ namespace UEToVS.Host.Logic.Mcp
         Unchanged,
         Removed,
 
-        /// <summary>The existing file is not valid JSON (or its root is not an object): left untouched.</summary>
+        /// <summary>The existing file cannot be parsed (or uses a form we do not edit): left untouched.</summary>
         Invalid,
     }
 
     public sealed class McpMergeResult
     {
         public McpMergeOutcome Outcome { get; set; }
+
+        /// <summary>合并后的全文（Codex 的 config.toml 时是 TOML）。</summary>
         public string Json { get; set; }
         public string Error { get; set; }
 
@@ -86,7 +88,7 @@ namespace UEToVS.Host.Logic.Mcp
     /// Builds and merges the "uetovs" MCP server entry into MCP configuration files. Pure (strings in, strings out) apart
     /// from <see cref="ApplyToFile"/>. Merging never drops other servers or unknown keys; an invalid file is never overwritten.
     /// </summary>
-    public static class McpConfig
+    public static partial class McpConfig
     {
         public const string ServerName = "uetovs";
         public const string VsRootKey = "servers";
@@ -356,7 +358,7 @@ namespace UEToVS.Host.Logic.Mcp
             bool exists = File.Exists(target.Path);
             byte[] raw = exists ? File.ReadAllBytes(target.Path) : null;
             // 原文件带 UTF-8 BOM 就照样带回去，不因为我们改了一段就换掉用户的编码标记
-            bool bom = raw != null && raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
+            bool bom = HasUtf8Bom(raw);
             string existing = exists ? File.ReadAllText(target.Path) : null;
             if (remove && existing == null) return new McpMergeResult { Outcome = McpMergeOutcome.Unchanged };
             var result = remove ? Remove(existing, target.AllKeys) : Merge(existing, target.RootKeys, entry, target.DropKeys);
@@ -366,14 +368,20 @@ namespace UEToVS.Host.Logic.Mcp
                 return result;
             }
             if (result.Outcome == McpMergeOutcome.Created || result.Outcome == McpMergeOutcome.Updated || result.Outcome == McpMergeOutcome.Removed)
-            {
-                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target.Path));
-                string tmp = target.Path + ".tmp";
-                File.WriteAllText(tmp, result.Json, new System.Text.UTF8Encoding(bom));
-                if (File.Exists(target.Path)) File.Replace(tmp, target.Path, null);
-                else File.Move(tmp, target.Path);
-            }
+                WriteAtomic(target.Path, result.Json, bom);
             return result;
+        }
+
+        private static bool HasUtf8Bom(byte[] raw) => raw != null && raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
+
+        /// <summary>先写临时文件再替换：写到一半断了也不会留下半份配置。</summary>
+        private static void WriteAtomic(string path, string text, bool bom)
+        {
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, text, new System.Text.UTF8Encoding(bom));
+            if (File.Exists(path)) File.Replace(tmp, path, null);
+            else File.Move(tmp, path);
         }
     }
 }

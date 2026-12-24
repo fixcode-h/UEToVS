@@ -227,9 +227,16 @@ namespace UEToVS.Host.Logic.Settings
                 "VS 调试器一停下（断点、单步、暂停、异常）就会跳到前台。打开时，Agent 控制的调试会话里 VS 停下后马上把前台还给原来的窗口（最小化着的再最小化回去），会闪一下；你自己按 F5 调试时照常跳到前台。",
                 "The VS debugger brings VS to the front whenever it stops (breakpoint, step, pause, exception). With this on, in a session an agent is driving VS hands the foreground back to the previous window right away (and minimizes again if it was minimized), with a brief flash; your own F5 sessions are unchanged.",
                 "true", gMcp, gMcpEn));
+            list.Add(D(Agent, "mcp.debugConfirmStop", SettingKind.Bool, "Agent 停止调试前先问我", "Ask me before an agent stops debugging",
+                "Agent 停止或重启 VS 调试会关掉从 VS 启动的 UE，没保存的内容会丢。打开时 Agent 那边先弹确认，100 秒没点就不执行；弹不出确认的 Agent（非交互运行）不能停止和重启。只断开调试器、不关 UE 时不问。改了马上生效。Agent 面板的 ue_vs_* 工具由面板的授权管，不受这一项影响。",
+                "Stopping or restarting VS debugging closes the UE that VS started and loses unsaved work. With this on, the agent's client asks you first and nothing happens after 100 seconds without an answer; agents that cannot ask (non-interactive runs) cannot stop or restart. Detaching without closing UE never asks. Takes effect immediately. The Agent panel's ue_vs_* tools follow the panel's own permissions instead.",
+                "true", gMcp, gMcpEn));
             list.Add(A(Agent, "mcp.writeConfig", "uetovs.mcp.writeConfig", "写入 .mcp.json（给 Claude Code 等用）", "Write .mcp.json (for Claude Code and others)",
                 "给 Claude Code 用：有版本管理（Git / SVN / Perforce 等）时写到版本库根目录，否则写到 UE 项目根目录；已有文件会合并，不覆盖其他服务器。",
                 "For Claude Code: written to the version-control root (Git / SVN / Perforce, ...) if there is one, else to the UE project root; an existing file is merged, other servers are kept.", gMcp, gMcpEn));
+            list.Add(A(Agent, "mcp.writeCodexConfig", "uetovs.mcp.writeCodexConfig", "写入 Codex 配置", "Add to the Codex configuration",
+                "给 Codex 用：在你的 Codex 配置（%USERPROFILE%\\.codex\\config.toml，设了 CODEX_HOME 就用它）里加上 uetovs，写一次所有项目都能用；文件里别的内容不动。",
+                "For Codex: adds uetovs to your Codex configuration (%USERPROFILE%\\.codex\\config.toml, or CODEX_HOME when set); once is enough for every project, and nothing else in the file changes.", gMcp, gMcpEn));
 
             const string gUe = "Unreal Engine", gUeEn = "Unreal Engine";
             list.Add(D(General, "unreal.checkIncludesOnSave", SettingKind.Bool, "保存时检查 #include 的模块依赖", "Check #include module dependencies on save",
@@ -526,6 +533,7 @@ namespace UEToVS.Host.Logic.Settings
             ["vs.restoreAll"] = ("恢复", "Restore"),
             ["update.check"] = ("检查", "Check"),
             ["mcp.writeConfig"] = ("写入", "Write"),
+            ["mcp.writeCodexConfig"] = ("写入", "Write"),
             ["indexing.rebuildProject"] = ("重建", "Rebuild"),
             ["indexing.rebuildEngine"] = ("重建", "Rebuild"),
             ["indexing.rebuildBlueprint"] = ("重建", "Rebuild"),
@@ -577,6 +585,7 @@ namespace UEToVS.Host.Logic.Settings
                     ["mcp.enable"] = B(s.EnableMcpServer),
                     ["mcp.debugControl"] = B(s.EnableDebugControl),
                     ["mcp.debugKeepFocus"] = B(s.DebugKeepFocus),
+                    ["mcp.debugConfirmStop"] = B(s.DebugConfirmStop),
                     ["link.ueLiveCodingManual"] = B(s.UeLiveCodingManualStartup),
                     ["indexing.cppThreads"] = I(s.CppIndexThreads),
                     ["indexing.blueprintThreads"] = I(s.BlueprintIndexThreads),
@@ -699,6 +708,7 @@ namespace UEToVS.Host.Logic.Settings
                         case "mcp.enable": s.EnableMcpServer = PB(v); break;
                         case "mcp.debugControl": s.EnableDebugControl = PB(v); break;
                         case "mcp.debugKeepFocus": s.DebugKeepFocus = PB(v); break;
+                        case "mcp.debugConfirmStop": s.DebugConfirmStop = PB(v); break;
                         case "link.ueLiveCodingManual": s.UeLiveCodingManualStartup = PB(v); break;
                         case "indexing.cppThreads": s.CppIndexThreads = PI(v, 0); break;
                         case "indexing.blueprintThreads": s.BlueprintIndexThreads = PI(v, 0); break;

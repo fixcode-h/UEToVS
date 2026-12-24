@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using UEToVS.Core.Diagnostics;
@@ -55,6 +56,7 @@ namespace UEToVS.Mcp.Server
                     Resources = new ResourcesCapability(),
                     Prompts = new PromptsCapability(),
                 },
+                Filters = new McpServerFilters { Message = new McpMessageFilters { IncomingFilters = new List<McpMessageFilter> { RejectDiscover } } },
                 Handlers = new McpServerHandlers
                 {
                     ListToolsHandler = (ctx, ct) => new ValueTask<ListToolsResult>(new ListToolsResult { Tools = tools }),
@@ -62,7 +64,7 @@ namespace UEToVS.Mcp.Server
                     {
                         var p = ctx.Params;
                         var args = p?.Arguments as IReadOnlyDictionary<string, JsonElement> ?? ToReadOnly(p?.Arguments);
-                        var r = await invoker.InvokeAsync(p?.Name, args, ct).ConfigureAwait(false);
+                        var r = await invoker.InvokeAsync(p?.Name, args, ct, PromptOf(ctx.Server)).ConfigureAwait(false);
                         return new CallToolResult
                         {
                             IsError = r.IsError,
@@ -108,6 +110,25 @@ namespace UEToVS.Mcp.Server
                 },
             };
         }
+
+        /// <summary>
+        /// 不用 2026-07-28 版协议（没有握手，先发 server/discover）：那一版里「问用户」不是服务端发出去的请求，而是工具先返回
+        /// 「要输入」、客户端问完再重调一次，服务端到点了没法让客户端把窗口收起来（窗口会一直留着，之后再点又没用）。
+        /// SDK 默认会答应这一版，所以自己回 -32601；Claude Code、Codex 和官方 SDK 的客户端收到后都改走 initialize 握手，
+        /// 那一版到点会发 notifications/cancelled，窗口能收起来。
+        /// </summary>
+        private static McpMessageHandler RejectDiscover(McpMessageHandler next) => (ctx, ct) =>
+            ctx.JsonRpcMessage is JsonRpcRequest { Method: RequestMethods.ServerDiscover }
+                ? throw new McpProtocolException("Method 'server/discover' is not available. Use 'initialize'.", McpErrorCode.MethodNotFound)
+                : next(ctx, ct);
+
+        /// <summary>这次调用的弹窗：空表单（Claude Code、Codex 都直接给允许 / 拒绝两个按钮，带选项的反而要多点几下）。</summary>
+        private static UserPrompt PromptOf(McpServer server) => new UserPrompt(
+            server.ClientInfo?.Title ?? server.ClientInfo?.Name,
+            server.ClientCapabilities?.Elicitation?.Form == null
+                ? null
+                : async (message, ct) => (await server.ElicitAsync(
+                    new ElicitRequestParams { Message = message, RequestedSchema = new ElicitRequestParams.RequestSchema() }, ct).ConfigureAwait(false)).Action);
 
         private static IReadOnlyDictionary<string, JsonElement> ToReadOnly(IDictionary<string, JsonElement> d) =>
             d == null ? new Dictionary<string, JsonElement>() : new Dictionary<string, JsonElement>(d);

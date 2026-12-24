@@ -25,6 +25,9 @@ namespace UEToVS.Mcp.Tools
                 throw Invalid($"unknown argument(s): {string.Join(", ", unknown)}. Valid: {string.Join(", ", allowedSet.OrderBy(x => x, StringComparer.Ordinal))}");
         }
 
+        /// <summary>这次调用怎么在 Agent 那边弹窗问用户；null = 没法问。</summary>
+        public UserPrompt Prompt { get; set; }
+
         public bool Has(string name) => _args.TryGetValue(name, out var v) && v.ValueKind != JsonValueKind.Null && v.ValueKind != JsonValueKind.Undefined;
 
         public string String(string name, bool required = false, int maxLength = 1024)

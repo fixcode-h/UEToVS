@@ -7,6 +7,8 @@ namespace UEToVS.Host.Logic.Localization
     {
         public static string CmdWriteMcpConfig => Loc.T("为 Agent 写入 .mcp.json", "Write .mcp.json for Agents");
 
+        public static string CmdWriteCodexConfig => Loc.T("把 MCP 写进 Codex 配置", "Add MCP to the Codex Configuration");
+
         public static readonly string[] KwMcp = { "mcp", "agent", "ai", "copilot", "claude", "cursor", ".mcp.json", "智能体", "代理", "配置" };
 
         public static string SettingEnableMcp => Loc.T("启用 MCP 服务（给 AI Agent 用）", "Enable MCP server (for AI agents)");
@@ -30,5 +32,34 @@ namespace UEToVS.Host.Logic.Localization
 
         public static string InvalidFile(string path, string error) =>
             Loc.F("{0} 不是有效的 JSON，未修改：{1}", "{0} is not valid JSON and was left unchanged: {1}", path, error);
+
+        // ---- Codex 的 config.toml
+
+        public static readonly string[] KwCodex = { "mcp", "agent", "ai", "codex", "config.toml", "toml", "智能体", "代理", "配置" };
+
+        public static string CodexWritten(string path) => Loc.F(
+            "已把 uetovs 写进 {0}，文件里别的内容没动。新开一个 Codex 会话就能用，已经开着的要重开。",
+            "Added uetovs to {0}; nothing else in the file changed. New Codex sessions can use it; restart the ones already open.", path);
+
+        public static string CodexUnchanged(string path, string error) =>
+            Loc.F("{0} 没有改动：{1}", "{0} was left unchanged: {1}", path, error);
+
+        public static string CodexNotToml(string error) =>
+            Loc.F("读不懂这份 TOML（{0}），请先改好再写。", "it is not valid TOML ({0}); fix it first.", error);
+
+        public static string CodexOtherForm => Loc.T(
+            "里面的 uetovs 不是单独一张 [mcp_servers.uetovs] 表（或者表里 command、args、env_vars 的类型不对）。请把它删掉再执行一次。",
+            "its uetovs entry is not a separate [mcp_servers.uetovs] table (or command, args or env_vars has the wrong type). Remove it and run this again.");
+
+        public static string CodexUrlForm => Loc.T(
+            "[mcp_servers.uetovs] 里写了 url，指向别的服务。不再需要的话，请把这张表删掉再执行一次。",
+            "[mcp_servers.uetovs] has a url and points to another server. If you no longer need it, remove that table and run this again.");
+
+        public static string CodexWriteFailed(string path, string error) =>
+            Loc.F("写不了 {0}：{1}", "Could not write {0}: {1}", path, error);
+
+        public static string LauncherMissing(string path) => Loc.F(
+            "没能写出 MCP 启动脚本 {0}，Codex 配置没有改。原因见日志。",
+            "Could not create the MCP launcher {0}, so the Codex configuration was not changed. See the log.", path);
     }
 }

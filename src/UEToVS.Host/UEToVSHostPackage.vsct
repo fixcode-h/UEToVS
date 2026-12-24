@@ -827,6 +827,15 @@
           <LocCanonicalName>UEToVS.WriteMcpConfig</LocCanonicalName>
         </Strings>
       </Button>
+      <Button guid="guidUEToVSHostCmdSet" id="cmdWriteCodexConfig" priority="0x0101" type="Button">
+        <!-- no menu parent: settings window (Agent / API > MCP), Find Action, key bindings. Needs no solution: the file is per user -->
+        <CommandFlag>TextChanges</CommandFlag>
+        <Strings>
+          <ButtonText>Add MCP to the Codex Configuration</ButtonText>
+          <CanonicalName>UEToVS.WriteCodexConfig</CanonicalName>
+          <LocCanonicalName>UEToVS.WriteCodexConfig</LocCanonicalName>
+        </Strings>
+      </Button>
 
       <!-- ===== UEToVS toolbar (0x0480-0x04FF; Logic/Commands/CommandCatalog.cs ToolbarButtons) ===== -->
       <Button guid="guidUEToVSHostCmdSet" id="cmdTbSettings" priority="0x0080" type="Button">
@@ -1577,6 +1586,7 @@
     <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdCreateDiagnostics" editor="guidVSStd97" key1="U" mod1="Control Shift Alt" key2="D" />
     <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdShowComponentGallery" editor="guidVSStd97" key1="U" mod1="Control Shift Alt" key2="C" />
     <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdWriteMcpConfig" editor="guidVSStd97" key1="U" mod1="Control Shift Alt" key2="M" />
+    <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdWriteCodexConfig" editor="guidVSStd97" key1="U" mod1="Control Shift Alt" key2="M" mod2="Shift" />
     <!-- M4 refactoring: Shift+Alt+Q = UEToVS context actions (v0.7.7; was Alt+Enter, see FormerVaKeys in CommandCatalog.cs). -->
     <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdQuickActions" editor="guidTextEditorFactory" key1="Q" mod1="Alt Shift" />
     <KeyBinding guid="guidUEToVSHostCmdSet" id="cmdRename" editor="guidTextEditorFactory" key1="R" mod1="Control" key2="R" mod2="Control" />
@@ -1765,6 +1775,7 @@
       <IDSymbol name="cmdTbPerformance" value="0x0486" />
       <IDSymbol name="grpMcp" value="0x1050" />
       <IDSymbol name="cmdWriteMcpConfig" value="0x0500" />
+      <IDSymbol name="cmdWriteCodexConfig" value="0x0501" />
       <!-- M3 IntelliSense (IntelliSense/IntelliSenseFeature.cs) -->
       <IDSymbol name="cmdImportVaColors" value="0x0600" />
       <IDSymbol name="cmdToggleSemanticColoring" value="0x0601" />
